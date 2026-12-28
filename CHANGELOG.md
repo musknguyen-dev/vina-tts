@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- `web`: a public trial with a check against robots and limits for every day.
+
 ## 0.1.0 (2026-12-28)
 
 First version: speech engine, text normaliser, 25 voices, voice cloning and

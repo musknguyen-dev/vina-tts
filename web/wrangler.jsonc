@@ -5,9 +5,16 @@
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  // The page is the one the server itself shows.
-  "build": { "command": "node -e \"const f=require('fs');f.mkdirSync('public',{recursive:true});f.copyFileSync('../crates/vina-tts/src/page.html','public/index.html')\"" },
+  "build": { "command": "node build.mjs" },
   "assets": { "directory": "public" },
-  // Where `vina-tts serve` runs, for example from the Dockerfile.
-  "vars": { "ENGINE": "https://your-server.example" }
+  "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "Quota" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Quota"] }],
+  "vars": {
+    // Where `vina-tts serve` runs, for example from the Dockerfile.
+    "ENGINE": "https://your-server.example"
+    // For a trial without the password, create a Turnstile widget and add
+    //   "TURNSTILE_SITEKEY": "...", "TURNSTILE_HOSTNAMES": "the host of your page",
+    //   "CHARACTERS_PER_DAY": "300000"
+    // and the secrets TURNSTILE_SECRET and ENGINE_KEY (`npx wrangler secret put`).
+  }
 }
