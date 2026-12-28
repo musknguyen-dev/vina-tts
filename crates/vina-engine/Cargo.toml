@@ -1,0 +1,17 @@
+[package]
+name = "vina-engine"
+description = "Pure Rust CPU inference engine for Vietnamese text-to-speech"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["tts", "speech", "inference", "simd"]
+categories = ["multimedia::audio"]
+
+[dependencies]
+memmap2 = "0.9"
+serde_json = "1"
+
+[lints]
+workspace = true

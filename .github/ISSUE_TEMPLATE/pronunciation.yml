@@ -1,0 +1,24 @@
+name: Đọc sai / Pronunciation mistake
+description: Một từ, số, ngày hay ký hiệu bị đọc sai / A word, number, date or symbol is read wrongly
+labels: [pronunciation]
+body:
+  - type: textarea
+    id: text
+    attributes:
+      label: Câu bị đọc sai / The sentence
+    validations: { required: true }
+  - type: input
+    id: right
+    attributes:
+      label: Phải đọc thế nào? / How should it be read?
+    validations: { required: true }
+  - type: textarea
+    id: preview
+    attributes:
+      label: Kết quả của lệnh preview / Output of preview
+      description: vina-tts preview "câu đó"
+      render: text
+  - type: input
+    id: voice
+    attributes:
+      label: Giọng đọc / Voice

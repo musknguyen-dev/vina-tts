@@ -1,0 +1,75 @@
+//! Runs the program itself. The last test needs the model: it runs when
+//! `VINA_TEST_HOME` names a folder where `vina-tts pull` has been run.
+#![cfg(feature = "cli")]
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+fn folder(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn run(home: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_vina-tts")).args(args).env("VINA_HOME", home).output().unwrap()
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+#[test]
+fn works_without_a_model() {
+    let home = folder("empty");
+    let help = run(&home, &["--help"]);
+    assert!(help.status.success() && text(&help.stdout).contains("USAGE"));
+    let voices = run(&home, &["voices"]);
+    assert!(voices.status.success());
+    assert_eq!(text(&voices.stdout).lines().count(), 25);
+    let preview = run(&home, &["preview", "Giá 1.250.000đ"]);
+    assert!(text(&preview.stdout).contains("một triệu hai trăm năm mươi nghìn đồng"));
+}
+
+#[test]
+fn explains_mistakes() {
+    let home = folder("mistakes");
+    for (args, hint) in [
+        (&["speak", "xin chào", "-o", "x.exe"][..], ".wav, .mp3"),
+        (&["dance"], "unknown command"),
+        (&["remove", "hai dang"], "not one of your own voices"),
+    ] {
+        let o = run(&home, args);
+        assert!(!o.status.success(), "{args:?}");
+        assert!(text(&o.stderr).contains(hint), "{args:?}: {}", text(&o.stderr));
+    }
+}
+
+#[test]
+fn speaks() {
+    let Some(home) = std::env::var_os("VINA_TEST_HOME").map(PathBuf::from) else { return };
+    let out = folder("speaks");
+    let (wav, srt) = (out.join("a.wav"), out.join("a.srt"));
+    let say = |file: &Path| {
+        let o = run(
+            &home,
+            &[
+                "speak",
+                "Xin chào Việt Nam. Hôm nay trời đẹp.",
+                "-o",
+                file.to_str().unwrap(),
+                "--srt",
+                srt.to_str().unwrap(),
+            ],
+        );
+        assert!(o.status.success(), "{}", text(&o.stderr));
+        std::fs::read(file).unwrap()
+    };
+    let first = say(&wav);
+    assert_eq!(&first[..4], b"RIFF");
+    // 48 kHz, 16 bit: between one and six seconds.
+    assert!((96_000..600_000).contains(&first.len()), "{}", first.len());
+    assert!(std::fs::read_to_string(&srt).unwrap().contains(" --> "));
+    assert_eq!(first, say(&out.join("b.wav")), "the same seed gives the same file");
+}

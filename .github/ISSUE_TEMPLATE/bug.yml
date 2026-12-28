@@ -1,0 +1,26 @@
+name: Báo lỗi / Bug report
+description: Chương trình chạy sai, dừng đột ngột hoặc quá chậm / It fails, crashes or is too slow
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Chuyện gì xảy ra? / What happened?
+      description: Ghi cả lệnh đã chạy và thông báo lỗi. / Include the command and the error message.
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: Bạn mong đợi điều gì? / What did you expect?
+  - type: input
+    id: version
+    attributes:
+      label: Phiên bản / Version
+      description: Số phiên bản hoặc mã commit / Release number or commit
+    validations: { required: true }
+  - type: input
+    id: machine
+    attributes:
+      label: Hệ điều hành và CPU / System and CPU
+      placeholder: Windows 11, Core i5-14400
+    validations: { required: true }

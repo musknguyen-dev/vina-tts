@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["crates/vina-g2p", "crates/vina-engine", "crates/vina-tts"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "Apache-2.0"
+repository = "https://github.com/musknguyen-dev/vina-tts"
+
+# Purely stylistic lints that make numeric code harder to read.
+[workspace.lints.clippy]
+chunks_exact_to_as_chunks = "allow"
+manual_is_multiple_of = "allow"
+needless_range_loop = "allow"
+too_many_arguments = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# Fast to rebuild, still optimised: `cargo test --profile quick`.
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false

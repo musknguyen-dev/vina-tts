@@ -1,0 +1,20 @@
+[package]
+name = "vina-g2p"
+description = "Vietnamese/English text normalisation and grapheme-to-phoneme conversion for vina-tts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["vietnamese", "g2p", "phoneme", "tts", "normalization"]
+categories = ["text-processing"]
+
+[dependencies]
+regex = "1.10"
+fancy-regex = "0.13"
+once_cell = "1.19"
+unicode-normalization = "0.1"
+miniz_oxide = "0.8"
+
+[lints]
+workspace = true

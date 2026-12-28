@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.vdic binary
+*.z binary
+*.bin binary
+*.mp3 binary
+*.png binary

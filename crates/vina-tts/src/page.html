@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vina-tts</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c2321f'/%3E%3Cpath d='M8 13v6M13 9v14M18 12v8M23 7v18' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f6f4f0;--card:#fff;--ink:#1d1a17;--soft:#6b645b;--line:#e2ddd4;--red:#b92d1b;--red-ink:#fff;--pick:#fbeae6;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#171513;--card:#211e1b;--ink:#f1ede7;--soft:#a59c90;--line:#38332d;--red:#e2573f;--red-ink:#1a0d0a;--pick:#3a231e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:1080px;margin:0 auto;padding:24px 20px 60px;display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px}
+header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:22px;margin:0;letter-spacing:-.01em}
+h2{font-size:15px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+textarea{width:100%;min-height:170px;resize:vertical;border:0;background:none;color:inherit;font:inherit;font-size:18px;line-height:1.65;outline:0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar{border-top:1px solid var(--line);margin-top:10px;padding-top:14px}
+button,input,select{font:inherit;color:inherit}
+button,.button{border:1px solid var(--line);color:inherit;text-decoration:none;background:var(--card);border-radius:8px;padding:9px 14px;cursor:pointer;min-height:42px}
+button:hover:not(:disabled),.button:hover{border-color:var(--soft)}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--red);border-color:var(--red);color:var(--red-ink);font-weight:600;min-width:104px}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+textarea:focus-visible{outline:0}
+.card:has(textarea:focus-visible){border-color:var(--soft)}
+label{font-size:14px;color:var(--soft)}
+input[type=range]{accent-color:var(--red);width:130px;vertical-align:middle}
+input[type=text],input[type=password],select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;width:100%;min-height:42px}
+output{font-variant-numeric:tabular-nums;color:var(--ink);display:inline-block;min-width:40px}
+#status{color:var(--soft);font-size:14px;min-height:21px;margin:12px 0 0}
+#status.bad{color:var(--red)}
+#list{max-height:380px;overflow:auto;margin:10px -8px 0;padding:0 2px}
+.voice{display:flex;align-items:center;width:100%;text-align:left;border:0;background:none;padding:8px 10px;gap:8px;min-height:44px;border-radius:8px}
+.voice:hover{background:var(--bg)}
+.voice[aria-checked=true]{background:var(--pick)}
+.voice b{font-weight:600;display:block;line-height:1.3}
+.voice small{color:var(--soft)}
+.item{display:flex;align-items:center}
+.item .drop{border:0;background:none;color:var(--soft);font-size:13px;padding:6px 8px}
+aside{display:grid;gap:20px;align-content:start}
+details summary{cursor:pointer;font-weight:600;font-size:15px}
+details>div{display:grid;gap:10px;margin-top:12px}
+.note{font-size:13px;color:var(--soft);margin:0}
+blockquote{margin:0;padding:10px 12px;background:var(--bg);border-radius:8px;font-size:15px;line-height:1.6}
+#rec.on,#talk.on{background:var(--red);border-color:var(--red);color:var(--red-ink)}
+.meter{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--red)}
+#learned{white-space:pre-line}
+audio{width:100%;margin-top:14px;display:block}
+#lang{padding:6px 10px;min-height:36px;font-size:14px}
+.pickrow{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+.pickrow select{flex:1;min-width:0}
+.pickrow label{white-space:nowrap}
+#mirror{margin-top:20px;display:grid;gap:12px}
+#mirror h2{margin:0}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#heard{min-height:64px;font-size:16px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;margin:4px 0 8px}
+.out{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.out audio{margin:0}
+.out b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.took{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+.took span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.took button{border:0;background:none;color:var(--soft);font-size:13px;padding:6px 8px}
+[hidden]{display:none!important}
+@media (max-width:560px){.three{grid-template-columns:minmax(0,1fr)}.out{grid-template-columns:minmax(0,1fr) auto}.out audio,.out .note{grid-column:1/-1;grid-row:2}}
+@media (max-width:820px){main{grid-template-columns:minmax(0,1fr);padding:16px 14px 40px}textarea{min-height:200px}#list{max-height:260px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>vina-tts</h1><button id="lang" type="button">English</button></header>
+<section>
+  <div class="card">
+    <div class="pickrow"><label for="sample" data-t="sample"></label><select id="sample"></select><button id="pause" type="button" data-t="pause"></button></div>
+    <textarea id="text" aria-label="Văn bản" data-l="text" spellcheck="false">Xin chào! Đây là giọng đọc tiếng Việt của vina-tts. Bạn hãy sửa đoạn này, chọn một giọng rồi bấm Đọc.</textarea>
+    <label style="display:block;margin-top:8px"><input type="checkbox" id="podcast"> <span data-t="podcast"></span></label>
+    <p class="note" id="podcastNote" data-t="podcastNote" hidden></p>
+    <div class="row bar">
+      <button class="main" id="speak" type="button" data-t="speak"></button>
+      <button id="stop" type="button" data-t="stop" disabled></button>
+      <span style="flex:1"></span>
+      <label><span data-t="speed"></span> <input type="range" id="speed" min="0.7" max="1.6" step="0.05" value="1"></label><output id="speedv">1,00</output>
+    </div>
+  </div>
+  <div class="card" id="mirror">
+    <h2 data-t="mirror"></h2>
+    <p class="note" data-t="mirrorNote"></p>
+    <div class="three" id="three" role="group" data-l="voice"></div>
+    <div class="row">
+      <button class="main" id="talk" type="button"></button>
+      <div class="meter" id="talkMeter" hidden style="flex:1;min-width:90px"><i></i></div>
+      <span class="note" id="talkNote" role="status"></span>
+    </div>
+    <label><input type="checkbox" id="reading"> <span data-t="reading"></span></label>
+    <div id="heardBox" hidden>
+      <label for="heard" data-t="heard"></label>
+      <textarea id="heard" rows="2" spellcheck="false"></textarea>
+      <button id="remake" type="button" data-t="remake"></button>
+    </div>
+    <div id="outs"></div>
+  </div>
+  <p id="status" role="status"></p>
+  <div id="result" hidden>
+    <audio id="player" controls></audio>
+    <div class="row" style="margin-top:12px">
+      <a class="button" id="wav" download="vina-tts.wav" data-t="save"></a>
+      <button id="srt" type="button" data-t="srt"></button>
+      <button id="again" type="button" data-t="again"></button>
+      <button id="wrong" type="button" data-t="wrong"></button>
+    </div>
+  </div>
+</section>
+<aside>
+  <div class="card">
+    <h2 data-t="voice"></h2>
+    <input type="text" id="find" data-p="find">
+    <div id="list" role="radiogroup" data-l="voice"></div>
+  </div>
+  <details class="card">
+    <summary data-t="clone"></summary>
+    <div>
+      <input type="text" id="name" maxlength="60" data-p="name">
+      <p class="note" data-t="cloneNote"></p>
+      <blockquote id="script" data-t="script"></blockquote>
+      <div class="row">
+        <button id="rec" type="button"></button>
+        <button id="pick" type="button" data-t="pick"></button>
+        <input type="file" id="file" hidden accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg">
+      </div>
+      <div class="meter" id="meter" hidden><i></i></div>
+      <p class="note" id="chosen" role="status"></p>
+      <audio id="mine" controls hidden></audio>
+      <label><input type="checkbox" id="agree"> <span data-t="agree"></span></label>
+      <button id="learn" type="button" data-t="learn"></button>
+      <p class="note" id="learned" role="status"></p>
+    </div>
+  </details>
+  <details class="card">
+    <summary data-t="teach"></summary>
+    <div>
+      <p class="note" data-t="teachNote"></p>
+      <input type="text" id="word" maxlength="60" data-p="word">
+      <input type="text" id="reads" maxlength="500" data-p="reads">
+      <button id="teach" type="button" data-t="save2"></button>
+      <p class="note" id="taughtNote" role="status"></p>
+      <div id="taught"></div>
+    </div>
+  </details>
+  <div class="card" id="keybox" hidden>
+    <h2 data-t="key"></h2>
+    <input type="password" id="key" autocomplete="off" aria-label="API key">
+  </div>
+</aside>
+</main>
+<script>
+const T={
+vi:{mirror:"Nói trực tiếp, ra giọng khác",mirrorNote:"Chọn tối đa 3 giọng, bật micro rồi cứ nói. Mỗi khi bạn ngắt hơi, cụm vừa nói phát ra ngay bằng các giọng đã chọn, cùng lúc. Để biết bạn nói gì, trang dùng bộ nhận dạng của trình duyệt; với Chrome và Edge, tiếng nói được gửi tới máy chủ của Google hoặc Microsoft. Muốn không gửi gì ra ngoài, hãy đánh dấu ô đọc theo đoạn bên dưới.",talk:"Bật micro",quiet:"Tắt micro",late:a=>`Đang nghe. Giọng mới ra sau khi bạn ngắt ${a} giây.`,noEar:"Trình duyệt chưa nhận dạng được lời nói. Hãy tắt micro ở thẻ khác nếu đang bật, dùng Chrome, hoặc đánh dấu ô đọc theo đoạn ở khung trên.",reading:"Tôi đọc từng câu ở khung phía trên, nghỉ giữa các câu (không cần nhận dạng, không gửi gì ra ngoài)",heard:"Lời nhận được, sửa lại nếu sai",remake:"Tạo lại cả đoạn để tải về",noVoice:"Không dùng",nothing:"Chưa nghe ra lời. Hãy gõ lại câu bạn vừa nói rồi bấm nút tạo lại.",pickOne:"Hãy chọn ít nhất một giọng.",outDone:a=>`Xong trong ${a} giây.`,listening:"Đang nghe",
+sample:"Đoạn mẫu",choose:"Chọn một đoạn để nghe thử",short:"Ngắn",long:"Dài",podcast:"Podcast: các giọng trò chuyện tự nhiên",podcastNote:"Mỗi người một dòng, bắt đầu bằng @Tên giọng: . Viết (dạ) trong ngoặc để đệm lời khi người kia đang nói, và kết thúc câu bằng -- để người sau chen ngang.",pause:"Chèn nghỉ 1 giây",
+teach:"Cách đọc riêng cho từ",teachNote:"Dùng cho tên riêng, từ viết tắt hoặc ký hiệu. Ví dụ: TP.HCM, đọc là thành phố Hồ Chí Minh.",word:"Từ hoặc ký hiệu",reads:"Đọc là",save2:"Lưu cách đọc",needWord:"Hãy nhập từ và cách đọc.",saved:n=>`Đã lưu cách đọc ${n}.`,
+text:"Văn bản",speak:"Đọc",stop:"Dừng",speed:"Tốc độ",save:"Tải WAV",srt:"Tải phụ đề",again:"Đọc kiểu khác",wrong:"Báo đọc sai",wrongAsk:"Bôi đen câu đọc sai trong ô văn bản rồi bấm Báo đọc sai.",wrongDone:"Đã lưu vào danh sách luyện tập.",voice:"Giọng đọc",find:"Tìm tên, vùng, phong cách",
+clone:"Thêm giọng của bạn",cloneNote:"Thu âm 10 đến 30 giây ở nơi yên tĩnh, một người nói. Bạn có thể đọc đoạn này:",script:"Sáng nay trời trong và mát. Tôi pha một tách trà, mở cửa sổ và nghe tiếng chim hót ngoài vườn. Có những ngày bình thường như thế, mà nhớ rất lâu. Bạn thì sao, hôm nay bạn thấy thế nào?",record:"Thu âm",finish:a=>`Dừng thu (${a} giây)`,pick:"Chọn tệp",took:a=>`Bản thu ${a} giây. Nghe lại trước khi tạo giọng.`,noMic:"Không mở được micro. Hãy cho phép trình duyệt dùng micro, hoặc chọn tệp.",
+good:"Giống tốt",fair:"Giống vừa phải",poor:"Chưa giống lắm, nên thu lại",learnt:(a,b)=>`Học từ ${a} giây trong ${b} giây.`,isNoisy:"Bản ghi ồn. Thu ở phòng yên tĩnh sẽ giống hơn.",isClipped:"Tiếng thu bị vỡ vì quá to. Hãy để micro xa hơn.",isMixed:"Có đoạn không giống giọng chính, chỉ dùng giọng xuất hiện nhiều nhất.",isShort:"Bản ghi ngắn. Thu 10 đến 30 giây sẽ giống hơn.",name:"Tên giọng",agree:"Chủ nhân giọng nói này đã đồng ý",learn:"Tạo giọng",key:"Mật khẩu",
+making:"Đang tạo…",done:(a,b,c)=>`${a} giây tiếng nói, tạo trong ${b} giây (nhanh gấp ${c} lần thời gian thật).`,stopped:"Đã dừng.",empty:"Hãy nhập văn bản cần đọc.",
+needFile:"Cần tên giọng, bản ghi và xác nhận đồng ý.",learning:"Đang học giọng…",ready:n=>`Đã thêm giọng ${n}.`,drop:"Xóa",sure:n=>`Xóa giọng ${n}?`,none:"Không có giọng phù hợp.",down:"Không kết nối được với máy chủ.",
+needKey:"Hãy nhập đúng mật khẩu của trang này.",male:"Nam",female:"Nữ",north:"miền Bắc",central:"miền Trung",south:"miền Nam",natural:"tự nhiên",story:"kể chuyện",news:"tin tức",own:"của bạn",other:"English"},
+en:{mirror:"Speak live in another voice",mirrorNote:"Choose up to 3 voices, turn the microphone on and talk. Whenever you pause, what you have just said is heard in the chosen voices, all at once. To know what you said, the page uses the speech recognition of the browser; in Chrome and Edge the sound is sent to servers of Google or Microsoft. To send nothing, tick the box for reading the text above.",talk:"Microphone on",quiet:"Microphone off",late:a=>`Listening. The new voice came ${a} s after you paused.`,noEar:"The browser does not recognise speech right now. Turn off the microphone in other tabs, use Chrome, or tick the box for reading the text above.",reading:"I read the text in the box above, pausing after every sentence (nothing to recognise, nothing is sent)",heard:"What was heard, correct it if needed",remake:"Make it again as files",noVoice:"Not used",nothing:"No words were recognised. Type what you said and press the button below.",pickOne:"Choose at least one voice.",outDone:a=>`Done in ${a} s.`,listening:"Listening",
+sample:"Example",choose:"Choose a text to listen to",short:"Short",long:"Long",podcast:"Podcast: the voices talk with each other",podcastNote:"One line per person, starting with @Voice name: . Put (dạ) in round brackets to say it while the other one speaks, and end a line with -- to be interrupted.",pause:"Insert 1 s pause",
+teach:"How to read a word",teachNote:"For names, abbreviations or symbols. For example: TP.HCM, read as thành phố Hồ Chí Minh.",word:"Word or symbol",reads:"Read as",save2:"Save",needWord:"Enter the word and how it is read.",saved:n=>`Saved how ${n} is read.`,
+text:"Text",speak:"Speak",stop:"Stop",speed:"Speed",save:"Download WAV",srt:"Download subtitles",again:"Another reading",wrong:"Report a mistake",wrongAsk:"Select the badly read sentence in the text box, then press Report a mistake.",wrongDone:"Added to the practice list.",voice:"Voice",find:"Search name, region, style",
+clone:"Add your own voice",cloneNote:"Record 10 to 30 seconds of one speaker in a quiet place. You can read this:",script:"Sáng nay trời trong và mát. Tôi pha một tách trà, mở cửa sổ và nghe tiếng chim hót ngoài vườn. Có những ngày bình thường như thế, mà nhớ rất lâu. Bạn thì sao, hôm nay bạn thấy thế nào?",record:"Record",finish:a=>`Stop (${a} s)`,pick:"Choose a file",took:a=>`${a} s recorded. Listen to it before creating the voice.`,noMic:"The microphone could not be opened. Allow it in the browser, or choose a file.",
+good:"Good likeness",fair:"Fair likeness",poor:"Not very alike, better record again",learnt:(a,b)=>`Learned from ${a} s in ${b} s.`,isNoisy:"The recording is noisy. A quiet room gives a better copy.",isClipped:"The recording is distorted because it is too loud. Move away from the microphone.",isMixed:"Some parts do not sound like the main voice. Only the voice heard most was used.",isShort:"The recording is short. 10 to 30 seconds give a better copy.",name:"Voice name",agree:"The owner of this voice has agreed",learn:"Create voice",key:"Password",
+making:"Working…",done:(a,b,c)=>`${a} s of speech, made in ${b} s (${c}x real time).`,stopped:"Stopped.",empty:"Enter some text to read.",
+needFile:"A name, a recording and the consent box are needed.",learning:"Learning the voice…",ready:n=>`Added ${n}.`,drop:"Delete",sure:n=>`Delete the voice ${n}?`,none:"No voice matches.",down:"The server cannot be reached.",
+needKey:"Enter the password of this page.",male:"Male",female:"Female",north:"northern",central:"central",south:"southern",natural:"natural",story:"storytelling",news:"news",own:"yours",other:"Tiếng Việt"}};
+const SAMPLES={short:[["Lời chào","Xin chào các bạn, rất vui được gặp lại mọi người trong video hôm nay."],["Số và ngày tháng","Ngày 27/12/2026, giá xăng giảm 350 đồng, còn 21.480 đồng một lít, tức là khoảng 1,6%."],["Quảng cáo","Áo khoác gió hai lớp, nhẹ, chống nước tốt, gấp gọn bỏ vừa túi xách. Hôm nay giảm còn 299.000 đồng, miễn phí giao hàng toàn quốc."],["Tiếng Anh xen vào","Mình vừa update phần mềm mới, mở Settings, chọn Language rồi restart lại laptop là xong."]],
+long:[["Podcast: mở quán cà phê","@Hải Đăng: Chào mừng mọi người quay lại với Chuyện Cuối Tuần. Hôm nay mình có một vị khách rất đặc biệt, chị Trúc Ly.\n@Trúc Ly: Dạ, em chào anh Đăng, chào mọi người!\n@Hải Đăng: Nghe nói em vừa bỏ việc văn phòng để về quê mở quán cà phê hả?\n@Trúc Ly: Dạ đúng rồi anh. Lúc đầu ai cũng can em hết. Mẹ em còn giận em cả tuần không nói chuyện. Nhưng mà em nghĩ, nếu bây giờ mình không thử thì chắc sau này sẽ tiếc lắm. Thế là em gom hết tiền tiết kiệm, thuê một căn nhà nhỏ cạnh bờ sông.\n@Hải Đăng: Trời, gan thật! Rồi tháng đầu tiên thế nào?\n@Trúc Ly: Tháng đầu tiên lỗ sạch luôn anh. Có hôm cả ngày bán được đúng hai ly, mà một ly là --\n@Hải Đăng: Đừng nói là mẹ em mua nha?\n@Trúc Ly: Đúng rồi, mẹ em mua thật!\n\n@Hải Đăng: Thế bây giờ, nếu có bạn nào đang nghe mà cũng muốn làm như em, thì em khuyên gì?\n@Trúc Ly: Để em nghĩ đã. Em nghĩ là cứ làm nhỏ thôi, đừng vay mượn nhiều quá. Với lại phải chịu khó nói chuyện với khách, vì khách người ta quay lại là vì mình, không phải chỉ vì ly cà phê.\n@Hải Đăng: Chuẩn luôn. Cảm ơn em nhiều nhé.",1],["Kể chuyện","Hồi nhỏ, mỗi chiều hè, tôi hay theo ông ngoại ra bờ sông. Ông ngồi câu cá, còn tôi ngồi đếm mấy chiếc ghe chạy ngang. Có hôm cả buổi không được con nào, ông vẫn cười, bảo rằng đi câu là để ngồi yên một lúc.\n\nLớn lên, tôi đi làm xa, công việc nối nhau không dứt. Một lần về quê, tôi ra lại bến sông cũ. Nước vẫn chảy chậm như ngày nào, chỉ là chỗ ông ngồi đã mọc đầy cỏ. Tôi ngồi xuống đó, không câu gì cả, và hiểu ra điều ông từng nói."],["Tin tức","Sáng nay, thành phố khai trương tuyến xe buýt điện mới nối trung tâm với khu đô thị phía Đông. Tuyến dài 18 km, có 24 trạm dừng, hoạt động từ 5 giờ 30 đến 22 giờ mỗi ngày.\n\nTheo đơn vị vận hành, mười phút sẽ có một chuyến vào giờ cao điểm. Hành khách được đi miễn phí trong 30 ngày đầu, sau đó giá vé là 7.000 đồng một lượt."],["Hướng dẫn","Để pha một ly cà phê phin ngon, bạn cần 25 gam cà phê, nước sôi khoảng 95 độ và một chút kiên nhẫn.\n\nĐầu tiên, tráng phin bằng nước nóng. Cho cà phê vào, lắc nhẹ cho phẳng rồi đặt nắp gài lên. Rót một ít nước, chờ 30 giây cho cà phê nở. Sau đó rót đầy phin, đậy nắp, và đợi khoảng năm phút."]]};
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let take=null,mic=null,talk=null,round=0,lang=store.get("lang")||(navigator.language.startsWith("vi")||!navigator.language?"vi":"en"),voices=[],voice=store.get("voice")||"hai-dang",seed=0,job=null,last=null;
+const t=k=>T[lang][k];
+const num=(v,d)=>v.toLocaleString(lang,{minimumFractionDigits:d,maximumFractionDigits:d});
+const plain=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d");
+function say(m,bad){$("status").textContent=m;$("status").classList.toggle("bad",!!bad)}
+function words(){
+  document.documentElement.lang=lang;
+  document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));
+  document.querySelectorAll("[data-p]").forEach(e=>{e.placeholder=t(e.dataset.p);e.setAttribute("aria-label",t(e.dataset.p))});
+  document.querySelectorAll("[data-l]").forEach(e=>e.setAttribute("aria-label",t(e.dataset.l)));
+  $("lang").textContent=t("other");samples();three();if(!talk)$("talk").textContent=t("talk");if(!mic)$("rec").textContent=t("record");$("speedv").textContent=num(+$("speed").value,2);list();
+}
+function samples(){
+  const e=$("sample");e.textContent="";e.append(new Option(t("choose"),""));
+  for(const k in SAMPLES){const g=document.createElement("optgroup");g.label=t(k);SAMPLES[k].forEach((x,i)=>g.append(new Option(x[0],k+i)));e.append(g)}
+}
+// Replaces a part of the text in a way that can be undone.
+function put(s,from,to){
+  const e=$("text");e.focus();if(from!==undefined)e.setSelectionRange(from,to);
+  if(!document.execCommand("insertText",false,s))e.setRangeText(s,e.selectionStart,e.selectionEnd,"end");
+}
+$("pause").onclick=()=>{
+  const e=$("text"),v=e.value,at=e.selectionEnd;
+  put((at&&!/\s/.test(v[at-1])?" ":"")+"[nghỉ 1s]"+(/^[\s.,!?]/.test(v.slice(at))?"":" "),at,at);
+};
+$("sample").onchange=()=>{const k=$("sample").value;if(!k)return;stop();const x=SAMPLES[k.startsWith("long")?"long":"short"][+k.match(/\d+$/)[0]];put(x[1],0,$("text").value.length);talkOn(x[2]===1);$("text").scrollTop=0;seed=0;speak()};
+// How the user wants certain words to be read.
+function showWords(all){
+  const box=$("taught");box.textContent="";
+  for(const x in all){const d=document.createElement("div"),n=document.createElement("span"),b=document.createElement("button");d.className="took";n.textContent=n.title=`${x} → ${all[x]}`;
+    b.type="button";b.textContent=t("drop");b.setAttribute("aria-label",t("drop")+" "+x);b.onclick=async()=>{try{showWords((await(await api("/v1/words/"+encodeURIComponent(x),{method:"DELETE"})).json()).words)}catch(e){$("taughtNote").textContent=e.message}};d.append(n,b);box.append(d)}
+}
+$("teach").onclick=async()=>{
+  const word=$("word").value.trim(),text=$("reads").value.trim(),o=$("taughtNote");if(!word||!text)return o.textContent=t("needWord");
+  $("teach").disabled=true;
+  try{showWords((await(await api("/v1/words",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({word,text})})).json()).words);$("word").value=$("reads").value="";o.textContent=t("saved")(word)}
+  catch(e){o.textContent=e.message}
+  $("teach").disabled=false;
+};
+async function api(path,opt={}){
+  const h={...(opt.headers||{})};if($("key").value)h.Authorization="Bearer "+$("key").value;
+  let r;try{r=await fetch(path,{...opt,headers:h})}catch(e){if(e.name==="AbortError")throw e;throw Error(t("down"))}
+  if(r.status===401){const k=$("keybox");k.hidden=false;document.querySelector("section").prepend(k);k.style.marginBottom="20px";$("key").focus();throw Error(t("needKey"))}
+  if(!r.ok){let m=r.statusText;try{m=(await r.json()).error.message}catch{}throw Error(m)}
+  return r;
+}
+function about(v){return [v.gender,v.region,v.style].filter(Boolean).map(k=>t(k)||k).concat(v.custom?[t("own")]:[]).join(" · ")}
+function list(){
+  const q=plain($("find").value).split(/\s+/).filter(Boolean),box=$("list");box.textContent="";
+  const shown=voices.filter(v=>{const all=plain(v.name+" "+["vi","en"].map(l=>[v.gender,v.region,v.style,v.custom&&"own"].map(k=>T[l][k]||"").join(" ")).join(" ")).split(/\s+/);return q.every(w=>all.some(a=>a.startsWith(w)))});
+  for(const v of shown){
+    const d=document.createElement("div");d.className="item";
+    const b=document.createElement("button");b.type="button";b.className="voice";b.setAttribute("role","radio");b.setAttribute("aria-checked",v.id===voice);
+    const s=document.createElement("span"),n=document.createElement("b"),m=document.createElement("small");n.textContent=v.name;m.textContent=about(v);s.append(n,m);b.append(s);
+    b.onclick=()=>{voice=v.id;store.set("voice",voice);box.querySelectorAll(".voice").forEach(x=>x.setAttribute("aria-checked",x===b))};
+    d.append(b);
+    if(v.custom){const x=document.createElement("button");x.type="button";x.className="drop";x.textContent=t("drop");x.setAttribute("aria-label",t("drop")+" "+v.name);
+      x.onclick=async()=>{if(!confirm(t("sure")(v.name)))return;try{await api("/v1/voices/"+encodeURIComponent(v.id),{method:"DELETE"});await load()}catch(e){say(e.message,1)}};d.append(x)}
+    box.append(d);
+  }
+  if(!shown.length&&voices.length){const p=document.createElement("p");p.className="note";p.style.padding="0 10px";p.textContent=t("none");box.append(p)}
+}
+async function load(){
+  voices=(await(await api("/v1/voices")).json()).voices;
+  if(!voices.some(v=>v.id===voice))voice="hai-dang";
+  list();three();showWords((await(await api("/v1/words")).json()).words);
+}
+function wavOf(parts,rate){
+  const n=parts.reduce((a,p)=>a+p.byteLength,0),h=new DataView(new ArrayBuffer(44)),s=(o,x)=>[...x].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
+  s(0,"RIFF");h.setUint32(4,n+36,1);s(8,"WAVEfmt ");h.setUint32(16,16,1);h.setUint16(20,1,1);h.setUint16(22,1,1);h.setUint32(24,rate,1);h.setUint32(28,rate*2,1);h.setUint16(32,2,1);h.setUint16(34,16,1);s(36,"data");h.setUint32(40,n,1);
+  return new Blob([h.buffer,...parts],{type:"audio/wav"});
+}
+function stop(){if(job){job.ctl.abort();job.ctx.close().catch(()=>{});job=null}$("stop").disabled=true;$("speak").disabled=false}
+async function speak(only){
+  const input=only||$("text").value;if(!input.trim())return say(t("empty"),1);
+  stop();$("player").pause();$("result").hidden=true;
+  const RATE=48000,me=job={ctl:new AbortController(),ctx:new AudioContext({sampleRate:RATE})};
+  const req={model:"vina-tts",input,voice,speed:+$("speed").value,seed,podcast:$("podcast").checked};
+  $("speak").disabled=true;$("stop").disabled=false;say(t("making"));
+  const t0=performance.now();
+  try{
+    const r=await api("/v1/audio/speech",{method:"POST",headers:{"Content-Type":"application/json"},signal:me.ctl.signal,body:JSON.stringify({...req,response_format:"pcm",sample_rate:RATE,stream:true})});
+    const rd=r.body.getReader(),parts=[];let rest=new Uint8Array(0),at=0,total=0;
+    for(;;){
+      const{done,value}=await rd.read();if(done)break;if(job!==me)return;
+      const all=new Uint8Array(rest.length+value.length);all.set(rest);all.set(value,rest.length);
+      const n=all.length&~1;rest=all.slice(n);if(!n)continue;
+      const pcm=new Int16Array(all.buffer.slice(0,n));parts.push(pcm);total+=pcm.length;
+      const b=me.ctx.createBuffer(1,pcm.length,RATE),f=b.getChannelData(0);for(let i=0;i<pcm.length;i++)f[i]=pcm[i]/32768;
+      const src=me.ctx.createBufferSource();src.buffer=b;src.connect(me.ctx.destination);
+      const now=me.ctx.currentTime;if(at<now+.01)at=now+(at?.4:.08);src.start(at);at+=b.duration;
+    }
+    const took=(performance.now()-t0)/1000,len=total/RATE;
+    say(t("done")(num(len,1),num(took,1),num(len/took,1)));last=req;
+    if($("wav").href)URL.revokeObjectURL($("wav").href);
+    $("player").src=$("wav").href=URL.createObjectURL(wavOf(parts,RATE));$("result").hidden=false;$("speak").disabled=false;
+    setTimeout(()=>{if(job===me){me.ctx.close().catch(()=>{});job=null;$("stop").disabled=true}},Math.max(0,(at-me.ctx.currentTime)*1000)+200);
+  }catch(e){if(job===me){stop();say(e.name==="AbortError"?t("stopped"):e.message,e.name!=="AbortError")}}
+}
+const talkOn=on=>{$("podcast").checked=on;$("podcastNote").hidden=!on};
+$("podcast").onchange=()=>talkOn($("podcast").checked);
+$("speak").onclick=()=>{seed=0;speak()};
+$("again").onclick=()=>{seed=1+Math.floor(Math.random()*1e9);speak()};
+$("wrong").onclick=async()=>{
+  const e=$("text"),text=e.value.slice(e.selectionStart,e.selectionEnd).trim();if(!text)return say(t("wrongAsk"));
+  // In a script, the voice named last before the end of the selection.
+  const names=[...e.value.slice(0,e.selectionEnd).matchAll(/^@([^:\n]+):/gm)],who=names.length?names.pop()[1].trim():last.voice;
+  try{await api("/v1/mistakes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:text.replace(/^@[^:\n]+:/,"").trim(),voice:who})});say(t("wrongDone"))}catch(x){say(x.message,1)}
+};
+$("stop").onclick=()=>{stop();say(t("stopped"))};
+$("speed").oninput=()=>$("speedv").textContent=num(+$("speed").value,2);
+$("find").oninput=list;
+$("lang").onclick=()=>{lang=lang==="vi"?"en":"vi";store.set("lang",lang);say("");words()};
+$("srt").onclick=async()=>{
+  $("srt").disabled=true;
+  try{const d=await(await api("/v1/audio/subtitled",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(last)})).json();
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([d.srt],{type:"text/plain"}));a.download="vina-tts.srt";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)}
+  catch(e){say(e.message,1)}
+  $("srt").disabled=false;
+};
+
+function use(blob,note){take=blob;$("chosen").textContent=note;const a=$("mine");if(a.src)URL.revokeObjectURL(a.src);a.src=URL.createObjectURL(blob);a.hidden=false;$("learned").textContent=""}
+$("pick").onclick=()=>$("file").click();
+$("file").onchange=()=>{const f=$("file").files[0];if(f)use(f,f.name)};
+// Records until finish() is called: `button` shows the time, `meter` the loudness.
+async function record(button,label,meter,most,done){
+  button.disabled=true;
+  let stream,ctx;
+  try{
+    // The browser's own clean-up is made for calls and changes the voice.
+    stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    ctx=new AudioContext();
+    const code="registerProcessor('tap',class extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice());return true}})";
+    const url=URL.createObjectURL(new Blob([code],{type:"text/javascript"}));await ctx.audioWorklet.addModule(url);URL.revokeObjectURL(url);
+  }catch(e){stream?.getTracks().forEach(x=>x.stop());ctx?.close();button.disabled=false;return null}
+  const parts=[],tap=new AudioWorkletNode(ctx,"tap"),bar=meter.firstElementChild;let n=0,peak=0,over=false;
+  tap.port.onmessage=e=>{if(over)return;const x=e.data,p=new Int16Array(x.length);for(let i=0;i<x.length;i++){const v=Math.max(-1,Math.min(1,x[i]));peak=Math.max(peak,Math.abs(v));p[i]=v*32767}parts.push(p);n+=p.length;if(n>ctx.sampleRate*most)me.finish()};
+  ctx.createMediaStreamSource(stream).connect(tap);
+  const show=setInterval(()=>{bar.style.width=Math.min(100,Math.sqrt(peak)*100)+"%";peak=0;button.textContent=t("finish")(num(n/ctx.sampleRate,0))},100);
+  const me={finish(){if(over)return;over=true;clearInterval(show);stream.getTracks().forEach(x=>x.stop());const rate=ctx.sampleRate;ctx.close();meter.hidden=true;button.classList.remove("on");button.textContent=t(label);done(n?wavOf(parts,rate):null,n/rate)}};
+  meter.hidden=false;button.classList.add("on");button.disabled=false;
+  return me;
+}
+$("rec").onclick=async()=>{
+  if(mic)return mic.finish();
+  $("mine").pause();$("chosen").textContent="";
+  mic=await record($("rec"),"record",$("meter"),60,(wav,s)=>{mic=null;if(wav)use(wav,t("took")(num(s,0)))});
+  if(!mic)$("chosen").textContent=t("noMic");
+};
+// Say something, hear it in up to three voices.
+function three(){
+  if(!voices.length)return;
+  const box=$("three");let now=[...box.querySelectorAll("select")].map(x=>x.value);
+  if(!now.length)now=(store.get("three")||[voice,"ngoc-huyen","hai-dang","truc-ly"].filter((v,i,a)=>a.indexOf(v)===i).slice(0,3).join(",")).split(",");
+  box.textContent="";
+  for(let i=0;i<3;i++){const e=document.createElement("select");e.setAttribute("aria-label",t("voice")+" "+(i+1));e.append(new Option(t("noVoice"),""));
+    for(const v of voices)e.append(new Option(v.name,v.id));e.value=now[i]||"";if(e.selectedIndex<0)e.value="";
+    e.onchange=()=>store.set("three",[...box.querySelectorAll("select")].map(x=>x.value).join(","));box.append(e)}
+}
+const chosen=()=>[...new Set([...$("three").querySelectorAll("select")].map(e=>e.value).filter(Boolean))];
+// The words heard so far. hear() waits for those that have not been used yet,
+// used() says that they have been.
+function listen(track,trouble){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return null;
+  const split=x=>x.split(/\s+/).filter(Boolean);
+  let before=[],now=[],given=0,changed=0,on=true,failed=0,r;
+  const begin=()=>{
+    r=new R();r.lang="vi-VN";r.continuous=true;r.interimResults=true;
+    r.onresult=e=>{now=split([...e.results].map(x=>x[0].transcript).join(" "));changed=performance.now();$("heard").value=before.concat(now).join(" ")};
+    r.onstart=()=>{failed=0};
+    // It stops by itself now and then. Sometimes it never starts, and does not
+    // say why: then try the microphone in the other way, and tell.
+    failed++;
+    r.onend=()=>{before=before.concat(now);now=[];if(failed===3)trouble();if(on)setTimeout(()=>{if(on)begin()},50)};
+    r.onerror=e=>{if(["not-allowed","service-not-allowed","network","language-not-supported"].includes(e.error)){on=false;trouble()}};
+    // Newer browsers listen to the sound without the echo of the loudspeakers.
+    const plain=()=>{try{r.start()}catch{on=false;trouble()}};
+    if(failed%2===0)plain();else try{r.start(track)}catch{plain()}
+  };
+  begin();
+  return{
+    async hear(since,seconds){
+      const all=()=>before.concat(now),wait=ms=>new Promise(f=>setTimeout(f,ms));
+      // Until there are words and they no longer change. The last ones come
+      // late, so if there are few for the time it took, wait a little longer.
+      const calm=()=>all().length-given>=3.2*seconds?250:800;
+      while(performance.now()-since<2500&&(all().length<=given||performance.now()-changed<calm()))await wait(40);
+      return{text:all().slice(given).join(" "),upTo:all().length};
+    },
+    used(x){given=Math.max(given,x.upTo)},
+    stop(){on=false;try{r.stop()}catch{}},
+  };
+}
+// The sentences of the box, one after the other.
+function reader(){
+  const list=$("text").value.replace(/\[[^\]\n]*\]/g," ").split(/(?<=[.!?…])\s+|\n+/).map(x=>x.trim()).filter(x=>/[\p{L}\p{N}]/u.test(x));let i=0;
+  return{async hear(){return{text:list[i]||"",upTo:i+1}},used(x){i=x.upTo;$("heard").value=list.slice(0,i).join(" ")},stop(){}};
+}
+// Speak, and hear every phrase in the chosen voices as soon as it is over.
+async function live(){
+  const ids=chosen(),note=$("talkNote"),bar=$("talkMeter");if(!ids.length)return note.textContent=t("pickOne");
+  stop();document.querySelectorAll("audio").forEach(a=>a.pause());round++;$("outs").textContent="";$("heard").value="";$("talk").disabled=true;
+  let stream,ctx,tap;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    ctx=new AudioContext({latencyHint:"interactive"});
+    const code="registerProcessor('tap',class extends AudioWorkletProcessor{constructor(){super();this.b=[]}process(i){if(i[0][0]){this.b.push(i[0][0].slice());if(this.b.length===8){this.port.postMessage(this.b);this.b=[]}}return true}})";
+    const url=URL.createObjectURL(new Blob([code],{type:"text/javascript"}));await ctx.audioWorklet.addModule(url);URL.revokeObjectURL(url);
+    tap=new AudioWorkletNode(ctx,"tap");ctx.createMediaStreamSource(stream).connect(tap);
+  }catch(e){stream?.getTracks().forEach(x=>x.stop());ctx?.close();$("talk").disabled=false;note.textContent=t("noMic");return}
+  const reads=$("reading").checked,rate=ctx.sampleRate;
+  const ear=reads?reader():listen(stream.getAudioTracks()[0],()=>{note.textContent=t("noEar")});
+  if(!ear)note.textContent=t("noEar");
+  // Several voices at once are easier to tell apart when they stand side by side.
+  const out=ids.map((id,i)=>{const p=ctx.createStereoPanner();p.pan.value=ids.length>1?-.7+1.4*i/(ids.length-1):0;p.connect(ctx.destination);return p});
+  let total=0,parts=[],early=[],spoken=0,silent=0,length=0,floor=.004,until=0,queue=Promise.resolve(),alive=true;
+  // A phrase ends sooner the longer it has been going on.
+  const gap=()=>reads?.6:length>2.5?.2:.34;
+  // Made as soon as it becomes quiet, before it is certain that the phrase is
+  // over; thrown away if it goes on.
+  let draft=null,words=Promise.resolve();
+  const begin=(sound,over)=>{
+    const stop=new AbortController(),heard=words.then(()=>stop.signal.aborted?{text:"",upTo:0}:ear.hear(over,sound.length*128/rate-.4));
+    const made=heard.then(async({text})=>{
+      const input=text.trim();if(!input||stop.signal.aborted)return[];
+      // A little faster while the one before is still being heard.
+      const speed=1+Math.min(.3,Math.max(0,until-ctx.currentTime-.3)*.2);
+      return Promise.all(ids.map(async voice=>{
+        const r=await api("/v1/audio/speech",{method:"POST",signal:stop.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"vina-tts",input:/[.!?…]$/.test(input)?input:input+".",voice,speed})});
+        return ctx.decodeAudioData(await r.arrayBuffer());
+      }));
+    });
+    made.catch(()=>{});
+    return{heard,made,over,stop};
+  };
+  const play=async d=>{
+    const made=await d.made;if(!made.length||!alive)return;
+    const at=Math.max(ctx.currentTime+.02,until);
+    made.forEach((b,i)=>{const n=ctx.createBufferSource();n.buffer=b;n.connect(out[i]);n.start(at)});
+    until=at+Math.max(...made.map(b=>b.duration));
+    note.textContent=t("late")(num((performance.now()-d.over)/1000+at-ctx.currentTime,1));
+  };
+  tap.port.onmessage=e=>{
+    let power=0,n=0;for(const x of e.data){for(const v of x)power+=v*v;n+=x.length}
+    const loud=Math.sqrt(power/n),seconds=n/rate;total+=seconds;
+    bar.firstElementChild.style.width=Math.min(100,Math.sqrt(loud)*180)+"%";
+    floor=loud<floor?loud*.3+floor*.7:Math.min(floor*(1+.05*seconds*10),.02);
+    const voiced=loud>Math.max(floor*3,.006);
+    if(spoken<.08){
+      // A little of what came before belongs to the first sound.
+      early.push(...e.data);while(early.length*128/rate>.3+spoken)early.shift();
+      spoken=voiced?spoken+seconds:0;if(spoken>=.08){parts=early;early=[];silent=0;length=spoken}
+      return;
+    }
+    parts.push(...e.data);length+=seconds;silent=voiced?0:silent+seconds;
+    if(draft&&voiced){draft.stop.abort();draft=null}
+    const over=performance.now()-silent*1000,done=silent>=gap()||length>8;
+    if(!draft&&ear&&length-silent>.15&&(silent>=.14||done))draft=begin(parts.slice(),over);
+    if(done){
+      const d=draft;draft=null;parts=[];spoken=0;length=0;
+      if(d){words=d.heard.then(x=>ear.used(x));queue=queue.then(()=>play(d)).catch(e=>{note.textContent=e.message})}
+    }
+    if(total>300)talk?.finish();
+  };
+  bar.hidden=false;note.textContent=t("listening");
+  talk={async finish(){
+    if(!talk)return;talk=null;stream.getTracks().forEach(x=>x.stop());tap.port.onmessage=null;ear?.stop();bar.hidden=true;$("talk").classList.remove("on");$("talk").textContent=t("talk");
+    $("heardBox").hidden=false;
+    // Let what has been said be heard to its end.
+    await queue;setTimeout(()=>{alive=false;ctx.close()},Math.max(0,until-ctx.currentTime)*1000+300);
+  }};
+  $("talk").classList.add("on");$("talk").disabled=false;$("talk").textContent=t("quiet");
+}
+$("talk").onclick=()=>talk?talk.finish():live();
+async function remake(){
+  const input=$("heard").value.trim(),box=$("outs"),me=++round,t0=performance.now(),ids=chosen();
+  if(!input)return $("talkNote").textContent=t("nothing");
+  if(!ids.length)return $("talkNote").textContent=t("pickOne");
+  $("talkNote").textContent=t("making");box.querySelectorAll("audio").forEach(a=>{a.pause();URL.revokeObjectURL(a.src)});box.textContent="";
+  const cards=ids.map(id=>{const d=document.createElement("div"),b=document.createElement("b"),m=document.createElement("span"),a=document.createElement("a");d.className="out";b.textContent=voices.find(v=>v.id===id)?.name||id;m.className="note";m.textContent=t("making");a.className="button";a.textContent="WAV";a.hidden=true;d.append(b,m,a);box.append(d);return{id,m,a,d}});
+  const players=await Promise.all(cards.map(async c=>{
+    try{const blob=await(await api("/v1/audio/speech",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"vina-tts",input,voice:c.id})})).blob();
+      const p=document.createElement("audio");p.controls=true;p.src=c.a.href=URL.createObjectURL(blob);c.a.download=`vina-tts-${c.id}.wav`;c.a.hidden=false;c.m.replaceWith(p);return p}
+    catch(e){c.m.textContent=e.message;return null}
+  }));
+  if(me!==round)return;
+  $("talkNote").textContent=t("outDone")(num((performance.now()-t0)/1000,1));
+  // One after the other.
+  const row=players.filter(Boolean);row.forEach((p,i)=>p.addEventListener("ended",()=>{if(me===round&&row[i+1]&&!row[i].dataset.heard){row[i].dataset.heard=1;row[i+1].play().catch(()=>{})}}));
+  row[0]?.play().catch(()=>{});
+}
+$("remake").onclick=remake;
+$("learn").onclick=async()=>{
+  const f=take,n=$("name").value.trim(),o=$("learned");
+  if(!f||!n||!$("agree").checked)return o.textContent=t("needFile");
+  $("learn").disabled=true;o.textContent=t("learning");const t0=performance.now();
+  try{const v=await(await api("/v1/voices?name="+encodeURIComponent(n),{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:f})).json();
+    voice=v.id;store.set("voice",voice);$("find").value="";await load();
+    const r=v.report,out=[t("ready")(v.name)+" "+t(r.likeness>=.7?"good":r.likeness>=.55?"fair":"poor")+".",t("learnt")(num(r.seconds,1),num((performance.now()-t0)/1000,1))];
+    if(r.noisy)out.push(t("isNoisy"));if(r.clipped)out.push(t("isClipped"));if(r.mixed)out.push(t("isMixed"));if(r.seconds<3)out.push(t("isShort"));
+    o.textContent=out.join("\n");o.scrollIntoView({block:"nearest"})}
+  catch(e){o.textContent=e.message}
+  $("learn").disabled=false;
+};
+$("key").value=store.get("key")||"";
+$("key").onchange=()=>load().then(()=>{store.set("key",$("key").value);$("keybox").hidden=true;say("")}).catch(e=>say(e.message,1));
+words();load().catch(e=>say(e.message,1));
+</script>
+</body>
+</html>

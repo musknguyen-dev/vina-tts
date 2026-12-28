@@ -1,0 +1,14 @@
+/target
+# Models and recordings: never commit somebody's voice.
+*.vina
+*.safetensors
+*.onnx
+*.wav
+*.mp3
+!/docs/samples/*.mp3
+# Your own deployment
+.web-password
+.env*
+.wrangler
+/web/public
+/web/wrangler.local.jsonc

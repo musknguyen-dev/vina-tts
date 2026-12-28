@@ -1,0 +1,13 @@
+{
+  // Copy to wrangler.local.jsonc, fill in ENGINE, then in this folder:
+  //   npx wrangler deploy -c wrangler.local.jsonc
+  "name": "vina-tts",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // The page is the one the server itself shows.
+  "build": { "command": "node -e \"const f=require('fs');f.mkdirSync('public',{recursive:true});f.copyFileSync('../crates/vina-tts/src/page.html','public/index.html')\"" },
+  "assets": { "directory": "public" },
+  // Where `vina-tts serve` runs, for example from the Dockerfile.
+  "vars": { "ENGINE": "https://your-server.example" }
+}

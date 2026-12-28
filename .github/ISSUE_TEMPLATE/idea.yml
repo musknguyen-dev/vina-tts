@@ -1,0 +1,13 @@
+name: Đề xuất / Idea
+description: Một tính năng hoặc cải tiến / A feature or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Bạn muốn làm gì mà hiện chưa làm được? / What do you want to do that you cannot do now?
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: Cách bạn hình dung / How it could work

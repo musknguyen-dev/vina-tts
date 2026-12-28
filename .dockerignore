@@ -1,0 +1,9 @@
+.git
+.github
+target
+samples
+docs
+tools
+.web-password
+.env*
+web
