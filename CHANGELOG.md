@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-28)
 
 First version: speech engine, text normaliser, 25 voices, voice cloning and
 blending, subtitles, command line, web page and OpenAI-compatible server.
