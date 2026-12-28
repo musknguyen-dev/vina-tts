@@ -27,13 +27,15 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           mkdir pack && cp target/quick/vina-tts pack/ && tar -czf pack.tar.gz pack
+          # A folder that is not in PATH yet.
+          export VINA_BIN="$HOME/vina-check/bin"
           sh install.sh --archive pack.tar.gz --no-model
           sh install.sh --archive pack.tar.gz --no-model
-          ~/.local/bin/vina-tts --version
-          test "$(grep -c 'added by vina-tts' ~/.profile)" -le 1
+          sh -c '. ~/.profile && vina-tts --version'
+          test "$(grep -c 'added by vina-tts' ~/.profile)" = 1
           sh install.sh --uninstall
-          test ! -e ~/.local/bin/vina-tts
-          ! grep 'added by vina-tts' ~/.profile
+          test ! -e "$VINA_BIN/vina-tts"
+          test "$(grep -c 'added by vina-tts' ~/.profile)" = 0
       - name: Install and remove (Windows)
         if: runner.os == 'Windows'
         shell: powershell
