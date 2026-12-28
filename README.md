@@ -28,14 +28,22 @@ Nghe thử: [kể chuyện](docs/samples/ke-chuyen.mp3) · [hai người nói ch
 
 ## Bắt đầu
 
-Cần [Rust](https://rustup.rs) 1.89 trở lên.
+Windows, trong PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1 | iex
+```
+
+macOS và Linux:
 
 ```sh
-git clone https://github.com/musknguyen-dev/vina-tts
-cd vina-tts
-cargo install --path crates/vina-tts --locked
-vina-tts pull      # tải mô hình một lần, khoảng 410 MB
-vina-tts serve     # mở http://localhost:8088
+curl -fsSL https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.sh | sh
+```
+
+Lệnh này cài chương trình, tải mô hình một lần (khoảng 410 MB) và thêm vina-tts vào danh sách ứng dụng. Không cần quyền quản trị. Nếu chưa có bản dựng sẵn cho máy bạn, nó tự biên dịch và cần [Rust](https://rustup.rs) 1.89 trở lên.
+
+```sh
+vina-tts serve --open     # mở trang web trên máy bạn
 ```
 
 Hoặc đọc thẳng ra tệp:
@@ -53,6 +61,7 @@ vina-tts speak "Chào cả nhà, hôm nay là ngày 28/12/2026." -o chao.wav
 - **Đọc đúng** số, ngày, tiền, đơn vị, viết tắt và từ tiếng Anh xen trong câu. Từ nào muốn đọc khác thì dạy một lần.
 - **Phụ đề** SRT/VTT khớp tiếng, lồng tiếng từ phụ đề, kịch bản nhiều giọng.
 - **Phát ngay:** tiếng đầu tiên sau khoảng 0,2 giây, kể cả văn bản dài.
+- **MCP:** Claude, Cursor và trợ lý AI khác dùng được ngay sau `vina-tts mcp add`. [Cách dùng](docs/huong-dan.md#mcp)
 - **API tương thích OpenAI**, dùng được như thư viện Rust.
 
 Cách dùng từng phần: **[Hướng dẫn](docs/huong-dan.md)**

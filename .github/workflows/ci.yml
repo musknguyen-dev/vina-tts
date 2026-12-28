@@ -23,11 +23,33 @@ jobs:
         shell: bash
         run: VINA_ISA=portable cargo test --profile quick -p vina-engine
       - run: cargo build -p vina-tts --no-default-features --lib
+      - name: Install and remove (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir pack && cp target/quick/vina-tts pack/ && tar -czf pack.tar.gz pack
+          sh install.sh --archive pack.tar.gz --no-model
+          sh install.sh --archive pack.tar.gz --no-model
+          ~/.local/bin/vina-tts --version
+          test "$(grep -c 'added by vina-tts' ~/.profile)" -le 1
+          sh install.sh --uninstall
+          test ! -e ~/.local/bin/vina-tts
+          ! grep 'added by vina-tts' ~/.profile
+      - name: Install and remove (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Compress-Archive target/quick/vina-tts.exe pack.zip
+          ./install.ps1 -Archive pack.zip -NoModel
+          ./install.ps1 -Archive pack.zip -NoModel
+          & "$env:LOCALAPPDATA\Programs\vina-tts\vina-tts.exe" --version
+          ./install.ps1 -Uninstall
+          if (Test-Path "$env:LOCALAPPDATA\Programs\vina-tts") { throw 'something is left' }
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: shellcheck install.sh
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --profile quick -- -D warnings
   oldest-rust:

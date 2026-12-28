@@ -28,14 +28,22 @@ Listen (Vietnamese): [a story](docs/samples/ke-chuyen.mp3) · [two people talkin
 
 ## Start
 
-Needs [Rust](https://rustup.rs) 1.89 or later.
+Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1 | iex
+```
+
+macOS and Linux:
 
 ```sh
-git clone https://github.com/musknguyen-dev/vina-tts
-cd vina-tts
-cargo install --path crates/vina-tts --locked
-vina-tts pull      # downloads the model once, about 410 MB
-vina-tts serve     # open http://localhost:8088
+curl -fsSL https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.sh | sh
+```
+
+This installs the program, downloads the model once (about 410 MB) and adds vina-tts to your applications. No administrator needed. Where there is no finished program for your computer it compiles one, which needs [Rust](https://rustup.rs) 1.89 or later.
+
+```sh
+vina-tts serve --open     # opens the web page on your computer
 ```
 
 Or straight to a file:
@@ -53,6 +61,7 @@ vina-tts speak "Chào cả nhà, hôm nay là ngày 28/12/2026." -o hello.wav
 - **Reads** numbers, dates, money, units, abbreviations and embedded English words correctly. Teach it once how to read any other word.
 - **Subtitles** (SRT/VTT) in time with the speech, dubbing from subtitles, scripts with several voices.
 - **Starts at once:** first sound after about 0.2 s, even for long texts.
+- **MCP:** Claude, Cursor and other AI assistants can use it after `vina-tts mcp add`. [How](docs/guide.en.md#mcp)
 - **OpenAI-compatible API**, and usable as a Rust library.
 
 How to use each part: **[Guide](docs/guide.en.md)**

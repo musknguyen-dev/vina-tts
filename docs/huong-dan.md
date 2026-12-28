@@ -2,14 +2,36 @@
 
 [Về trang chính](../README.md) · [English](guide.en.md)
 
+- [Cài đặt](#cài-đặt)
 - [Dòng lệnh](#dùng-dòng-lệnh)
 - [Khoảng nghỉ và cách đọc từ](#khoảng-nghỉ-và-cách-đọc-từ)
 - [Podcast](#podcast)
 - [Tạo giọng từ bản ghi âm](#tạo-giọng-từ-bản-ghi-âm)
 - [Tự cải thiện](#tự-cải-thiện)
+- [MCP](#mcp)
 - [API](#api)
 - [Dùng trong Rust](#dùng-trong-rust)
 - [Đưa lên web](#đưa-lên-web)
+
+## Cài đặt
+
+| Máy | Cách cài |
+|---|---|
+| Windows 10, 11 | `irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1 \| iex` |
+| macOS (chip Apple và Intel) | `curl -fsSL https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.sh \| sh` |
+| Linux x86-64, ARM 64-bit | như macOS |
+| Máy chủ, NAS | [Docker](#đưa-lên-web) |
+| Điện thoại, máy tính bảng | chạy vina-tts trên máy tính rồi mở trang từ điện thoại, xem bên dưới |
+
+Tùy chọn của bộ cài: `--no-model` chưa tải mô hình, `--from-source` tự biên dịch, `--archive TỆP` cài từ tệp có sẵn khi không có mạng, `--uninstall` gỡ. Trên Windows là `-NoModel`, `-FromSource`, `-Archive`, `-Uninstall`:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1))) -Uninstall
+```
+
+Chạy lại lệnh cài để cập nhật. Gỡ chương trình không xóa mô hình và giọng của bạn trong `~/.vina-tts`.
+
+Dùng từ điện thoại trong cùng mạng Wi-Fi: chạy `vina-tts serve --host 0.0.0.0 --api-key mat-khau`, rồi mở `http://ĐỊA-CHỈ-IP-CỦA-MÁY-TÍNH:8088`. Trình duyệt chỉ cho dùng micro qua HTTPS nên phần ghi âm không chạy theo cách này.
 
 ## Dùng dòng lệnh
 
@@ -85,6 +107,28 @@ Trên 9 bản ghi mẫu, 4 câu mỗi giọng, tạo 3 lượt, Whisper large-v3
 ## Tự cải thiện
 
 Nghe câu nào sai, bôi đen câu đó trên trang web rồi bấm **Báo đọc sai**. Câu được lưu trên máy chạy vina-tts và được luyện trước ở lần cải thiện sau. Cách chạy: [tools/improve](../tools/improve/README.md).
+
+## MCP
+
+Trợ lý AI có hỗ trợ [MCP](https://modelcontextprotocol.io) có thể dùng vina-tts trên máy bạn:
+
+```sh
+vina-tts mcp add       # thêm vào Claude Desktop, Claude Code và Cursor nếu máy có
+vina-tts mcp config    # in cấu hình để dán vào trợ lý khác
+vina-tts mcp remove
+```
+
+Khởi động lại trợ lý rồi nói, ví dụ: "Đọc đoạn này bằng giọng Trúc Ly và phát luôn cho tôi nghe".
+
+| Công cụ | Việc |
+|---|---|
+| `speak` | Đọc văn bản hoặc podcast ra tệp, kèm phụ đề, phát ra loa |
+| `list_voices` | Danh sách giọng |
+| `dub_subtitles` | Lồng tiếng theo tệp `.srt` |
+| `clone_voice` | Học giọng từ bản ghi âm, khi chủ giọng đã đồng ý |
+| `teach_word` | Dạy cách đọc một từ |
+
+Tệp được lưu vào thư mục `vina-tts` trong thư mục người dùng; tệp đã có không bao giờ bị ghi đè. Tiếng nói được tạo trên máy bạn, còn những gì bạn viết cho trợ lý thì trợ lý đó vẫn nhận như thường.
 
 ## API
 

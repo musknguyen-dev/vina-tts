@@ -1,5 +1,6 @@
 //! The `vina-tts` command.
 
+mod mcp;
 mod server;
 
 use std::io::{IsTerminal, Read, Write};
@@ -20,6 +21,7 @@ USAGE
   vina-tts podcast -f talk.txt -o a.mp3  let the people of a script talk
   vina-tts srt film.srt -o dub.wav       read subtitles at their times
   vina-tts serve                         web page and OpenAI-compatible API
+  vina-tts mcp add                       let Claude, Cursor and others use it
   vina-tts voices                        list voices
   vina-tts clone NAME recording.wav      learn a voice from 3 seconds or more
   vina-tts blend NAME VOICE:60 VOICE:40  mix voices into a new one
@@ -44,6 +46,7 @@ SPEECH OPTIONS
       --math             read formulas
 
 SERVER OPTIONS
+      --open             show the page in the browser
       --host ADDRESS     default 127.0.0.1, this computer only
       --port N           default 8088
       --api-key KEY      require this key (or set VINA_API_KEY)
@@ -68,6 +71,7 @@ struct Args {
     host: String,
     port: u16,
     api_key: Option<String>,
+    open: bool,
     threads: usize,
     precision: Option<Precision>,
     keep_noise: bool,
@@ -111,6 +115,7 @@ fn parse() -> std::result::Result<Option<(String, Args)>, lexopt::Error> {
             Long("math") => a.options.frontend.math = true,
             Long("host") => a.host = p.value()?.string()?,
             Long("port") => a.port = p.value()?.parse()?,
+            Long("open") => a.open = true,
             Long("api-key") => a.api_key = Some(p.value()?.string()?),
             Long("takes") => a.takes = p.value()?.parse()?,
             Long("threads") => a.threads = p.value()?.parse()?,
@@ -295,9 +300,25 @@ fn run(command: &str, a: Args) -> Result<()> {
             Words::open(&home).forget(word)
         }
         "serve" => {
+            let page = format!("http://localhost:{}", a.port);
+            if a.open && is_running(&page) {
+                show(&page);
+                return Ok(());
+            }
             ensure(&home)?;
-            server::serve(open()?, &a.host, a.port, a.api_key)
+            let tts = open()?;
+            server::serve(tts, &a.host, a.port, a.api_key, || {
+                if a.open {
+                    show(&page);
+                }
+            })
         }
+        // An assistant starts this one and talks to it.
+        "mcp" => match &a.words[..] {
+            [] => mcp::serve(home, a.threads),
+            [what] => mcp::setup(what),
+            _ => mcp::setup(""),
+        },
         "bench" => {
             ensure(&home)?;
             bench(&home, &a)
@@ -307,6 +328,28 @@ fn run(command: &str, a: Args) -> Result<()> {
             Ok(())
         }
         other => fail(format!("unknown command \"{other}\"\nTry `vina-tts --help`.")),
+    }
+}
+
+/// Is it vina-tts that answers there?
+fn is_running(page: &str) -> bool {
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(2))).build().into();
+    let answer = agent.get(format!("{page}/health")).call().ok().and_then(|mut r| r.body_mut().read_to_string().ok());
+    answer.is_some_and(|b| b.contains("\"status\":\"ok\""))
+}
+
+/// Open the page in the browser.
+fn show(page: &str) {
+    let (program, args): (&str, &[&str]) = if cfg!(windows) {
+        ("rundll32", &["url.dll,FileProtocolHandler"])
+    } else if cfg!(target_os = "macos") {
+        ("open", &[])
+    } else {
+        ("xdg-open", &[])
+    };
+    if std::process::Command::new(program).args(args).arg(page).spawn().is_err() {
+        eprintln!("Open {page} in your browser.");
     }
 }
 

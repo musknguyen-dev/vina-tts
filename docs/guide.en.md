@@ -2,14 +2,36 @@
 
 [Main page](../README.en.md) · [Tiếng Việt](huong-dan.md)
 
+- [Installing](#installing)
 - [Command line](#command-line)
 - [Pauses and words](#pauses-and-words)
 - [Podcasts](#podcasts)
 - [Cloning a voice](#cloning-a-voice)
 - [Getting better](#getting-better)
+- [MCP](#mcp)
 - [API](#api)
 - [In Rust](#in-rust)
 - [Putting it online](#putting-it-online)
+
+## Installing
+
+| Computer | How |
+|---|---|
+| Windows 10, 11 | `irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1 \| iex` |
+| macOS (Apple and Intel) | `curl -fsSL https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.sh \| sh` |
+| Linux x86-64, 64-bit ARM | as on macOS |
+| Server, NAS | [Docker](#putting-it-online) |
+| Phone, tablet | run vina-tts on a computer and open its page, see below |
+
+Options: `--no-model` leaves the model for later, `--from-source` compiles, `--archive FILE` installs without a network, `--uninstall` removes. On Windows they are `-NoModel`, `-FromSource`, `-Archive` and `-Uninstall`:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1))) -Uninstall
+```
+
+Run the installer again to update. Removing the program keeps the model and your voices in `~/.vina-tts`.
+
+From a phone in the same network: run `vina-tts serve --host 0.0.0.0 --api-key secret` and open `http://ADDRESS-OF-THE-COMPUTER:8088`. Browsers allow the microphone over HTTPS only, so recording does not work this way.
 
 ## Command line
 
@@ -72,6 +94,28 @@ With 9 sample recordings, 4 sentences each in 3 rounds, Whisper large-v3 mishear
 ## Getting better
 
 When a sentence is badly read, select it on the page and press **Report a mistake**. It is kept on the computer that runs vina-tts and practised first in the next round. How to run one: [tools/improve](../tools/improve/README.md).
+
+## MCP
+
+AI assistants that know [MCP](https://modelcontextprotocol.io) can use vina-tts on your computer:
+
+```sh
+vina-tts mcp add       # adds it to Claude Desktop, Claude Code and Cursor, where found
+vina-tts mcp config    # prints the settings for other assistants
+vina-tts mcp remove
+```
+
+Restart the assistant and say, for example, "Read this with the voice Trúc Ly and play it".
+
+| Tool | Purpose |
+|---|---|
+| `speak` | Read a text or podcast into a file, with subtitles, through the loudspeakers |
+| `list_voices` | List voices |
+| `dub_subtitles` | Dub from an `.srt` file |
+| `clone_voice` | Learn a voice from a recording, once its owner has agreed |
+| `teach_word` | Teach how to read a word |
+
+Files go to the folder `vina-tts` in your home folder; existing files are never replaced. Speech is made on your computer, but what you write to an assistant still goes to that assistant.
 
 ## API
 

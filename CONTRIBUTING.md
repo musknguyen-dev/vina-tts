@@ -17,7 +17,8 @@ to measure speed.
 |---|---|
 | `crates/vina-g2p` | Text to phonemes: numbers, dates, units, abbreviations, English words |
 | `crates/vina-engine` | The networks and signal processing, without any ML framework |
-| `crates/vina-tts` | Model download, voices, podcasts, batching, subtitles, command line, server and its page |
+| `crates/vina-tts` | Model download, voices, podcasts, batching, subtitles, command line, MCP, server and its page |
+| `install.sh`, `install.ps1` | Installing for one user, without administrator rights |
 | `web`, `Dockerfile` | Putting the page and the server online |
 | `tools` | Comparison with the original engine, licence list for releases |
 

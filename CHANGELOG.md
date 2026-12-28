@@ -13,5 +13,8 @@ blending, subtitles, command line, web page and OpenAI-compatible server.
 - `tools/improve`: the model practises, learns from its clearest takes and sits
   an exam before a new version is used. Badly read sentences can be reported on
   the page.
+- `vina-tts mcp`: AI assistants can speak, dub and learn voices; `vina-tts mcp add`
+  sets up Claude Desktop, Claude Code and Cursor.
+- Installers for Windows, macOS and Linux; `serve --open` shows the page.
 - A `Dockerfile` and a Cloudflare Worker in `web` to put the page online.
 - Speak into the microphone and be heard in up to three voices on the page.

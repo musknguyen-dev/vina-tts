@@ -73,3 +73,34 @@ fn speaks() {
     assert!(std::fs::read_to_string(&srt).unwrap().contains(" --> "));
     assert_eq!(first, say(&out.join("b.wav")), "the same seed gives the same file");
 }
+
+/// An assistant talks to the program over its standard input and output.
+#[test]
+fn assistants_are_answered() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    let home = folder("mcp");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_vina-tts"))
+        .arg("mcp")
+        .env("VINA_HOME", &home)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut to = child.stdin.take().unwrap();
+    let mut from = BufReader::new(child.stdout.take().unwrap());
+    let mut ask = |line: &str| {
+        writeln!(to, "{line}").unwrap();
+        let mut answer = String::new();
+        from.read_line(&mut answer).unwrap();
+        answer
+    };
+    let hello = ask(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#);
+    assert!(hello.contains(r#""protocolVersion":"2025-11-25""#), "{hello}");
+    let voices = ask(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_voices"}}"#);
+    assert!(voices.contains("Trúc Ly") && voices.contains(r#""isError":false"#), "{voices}");
+    let bad = ask(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"speak","arguments":{}}}"#);
+    assert!(bad.contains(r#""isError":true"#), "{bad}");
+    drop(to);
+    assert!(child.wait().unwrap().success());
+}

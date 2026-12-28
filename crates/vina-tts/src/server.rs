@@ -53,13 +53,14 @@ fn reply(v: Value) -> Response<Box<dyn Read + Send>> {
     bytes(v.to_string().into_bytes(), "application/json")
 }
 
-pub fn serve(tts: Tts, host: &str, port: u16, key: Option<String>) -> Result<()> {
+pub fn serve(tts: Tts, host: &str, port: u16, key: Option<String>, ready: impl FnOnce()) -> Result<()> {
     let server = Server::http((host, port)).map_err(|e| Error(format!("cannot listen on {host}:{port}: {e}")))?;
     let local = server.server_addr().to_ip().is_none_or(|a| a.ip().is_loopback());
     if !local && key.is_none() {
         eprintln!("warning: anyone who can reach {host}:{port} can use this server; consider --api-key");
     }
     println!("vina-tts is running at http://{}:{port}", if local { "localhost" } else { host });
+    ready();
     let context = Arc::new(Context { tts: Arc::new(tts), key, local });
     let server = Arc::new(server);
     // The first sentence ever spoken loads tables and weights. Get it over
