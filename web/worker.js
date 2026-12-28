@@ -18,13 +18,15 @@ const refuse = (status, code, message) => json({ error: { code, message } }, sta
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), path = url.pathname, origin = request.headers.get("Origin");
+    // The page has one address; its older ones lead there.
+    if (env.HOME && url.host !== new URL(env.HOME).host) return Response.redirect(env.HOME + path + url.search, 308);
     if (origin && origin !== url.origin) return refuse(403, "origin", "Requests from other web sites are not allowed.");
     const trial = !!env.TURNSTILE_SITEKEY;
     if (path === "/trial") {
       if (!trial) return json({ trial: false });
       return request.method === "POST" ? enter(request, env) : json({ trial: true, sitekey: env.TURNSTILE_SITEKEY, most: MOST });
     }
-    if (path !== "/health" && !path.startsWith("/v1/")) return new Response("Not found", { status: 404 });
+    if (path !== "/health" && !path.startsWith("/v1/")) return env.ASSETS.fetch(request);
     if (trial && !request.headers.get("Authorization")) return visit(request, env, ctx, path);
     const headers = new Headers(request.headers);
     headers.delete("Origin");

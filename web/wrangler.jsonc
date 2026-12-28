@@ -6,12 +6,15 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "build": { "command": "node build.mjs" },
-  "assets": { "directory": "public" },
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true },
   "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "Quota" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Quota"] }],
   "vars": {
     // Where `vina-tts serve` runs, for example from the Dockerfile.
     "ENGINE": "https://your-server.example"
+    // With an address of your own, add
+    //   "routes": [{ "pattern": "tts.example.com", "custom_domain": true }]
+    // above and "HOME": "https://tts.example.com" here: the others lead to it.
     // For a trial without the password, create a Turnstile widget and add
     //   "TURNSTILE_SITEKEY": "...", "TURNSTILE_HOSTNAMES": "the host of your page",
     //   "CHARACTERS_PER_DAY": "300000"

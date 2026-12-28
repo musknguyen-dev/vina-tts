@@ -8,7 +8,7 @@
 
 Listen (Vietnamese): [a story](docs/samples/ke-chuyen.mp3) · [two people talking](docs/samples/hoi-thoai.mp3) · [a podcast](docs/samples/podcast.mp3)
 
-**[Try it on the web](https://vina-tts.pageforyou.workers.dev)**, nothing to install.
+**[Try it on the web](https://vina-tts.stevenguyenbt.dev)**, nothing to install.
 
 ## Compared with VieNeu-TTS
 

@@ -8,7 +8,7 @@
 
 Nghe thử: [kể chuyện](docs/samples/ke-chuyen.mp3) · [hai người nói chuyện](docs/samples/hoi-thoai.mp3) · [podcast](docs/samples/podcast.mp3)
 
-**[Dùng thử ngay trên web](https://vina-tts.pageforyou.workers.dev)**, không cần cài đặt.
+**[Dùng thử ngay trên web](https://vina-tts.stevenguyenbt.dev)**, không cần cài đặt.
 
 ## So sánh với VieNeu-TTS
 
