@@ -38,7 +38,7 @@ macOS and Linux:
 curl -fsSL https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.sh | sh
 ```
 
-This installs the program, downloads the model once (about 410 MB) and adds vina-tts to your applications. No administrator needed. Where there is no finished program for your computer it compiles one, which needs [Rust](https://rustup.rs) 1.89 or later.
+One command: vina-tts is compiled on your own computer, the model is downloaded once (about 410 MB), and the web page opens. The first time takes a few minutes. No administrator, and on Windows nothing to install beforehand. Later, open vina-tts from your applications, or:
 
 ```sh
 vina-tts serve --open     # opens the web page on your computer

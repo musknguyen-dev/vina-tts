@@ -152,6 +152,7 @@ pub fn is_ready(home: &Path) -> bool {
 pub fn pull(home: &Path, precision: Precision, progress: &mut dyn FnMut(&str, u64, u64)) -> Result<()> {
     use sha2::Digest;
     use std::io::{Read, Write};
+    use std::process::{Command, Stdio};
 
     let io = |e: std::io::Error| Error(e.to_string());
     let raw = home.join("download");
@@ -181,17 +182,19 @@ pub fn pull(home: &Path, precision: Precision, progress: &mut dyn FnMut(&str, u6
                     have += n as u64;
                 }
                 if have < s.size {
-                    let mut req = ureq::get(&url).header("User-Agent", concat!("vina-tts/", env!("CARGO_PKG_VERSION")));
-                    if have > 0 {
-                        req = req.header("Range", format!("bytes={have}-"));
-                    }
-                    let mut res = req.call().map_err(|e| Error(format!("{url}: {e}")))?;
-                    if have > 0 && res.status().as_u16() != 206 {
-                        file.set_len(0)?;
-                        return Err(Error("the server cannot resume; starting over".into()));
-                    }
-                    let mut body = res.body_mut().as_reader();
-                    loop {
+                    // Windows, macOS and nearly every Linux bring curl along. Using
+                    // it keeps a whole HTTPS library out of the program.
+                    let mut curl = Command::new("curl")
+                        .args(["-fsSL", "--connect-timeout", "20", "--speed-limit", "1", "--speed-time", "60"])
+                        .args(["-A", concat!("vina-tts/", env!("CARGO_PKG_VERSION")), "-r", &format!("{have}-"), &url])
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::piped())
+                        .spawn()
+                        .map_err(|e| Error(format!("downloading needs the program curl: {e}")))?;
+                    let mut body = curl.stdout.take().unwrap();
+                    // More than expected (a server that cannot resume) fails the check below.
+                    while have <= s.size {
                         let n = body.read(&mut buf).map_err(io)?;
                         if n == 0 {
                             break;
@@ -199,7 +202,12 @@ pub fn pull(home: &Path, precision: Precision, progress: &mut dyn FnMut(&str, u6
                         file.write_all(&buf[..n])?;
                         hash.update(&buf[..n]);
                         have += n as u64;
-                        progress(s.local, have, s.size);
+                        progress(s.local, have.min(s.size), s.size);
+                    }
+                    drop(body);
+                    let end = curl.wait_with_output().map_err(io)?;
+                    if have < s.size && !end.status.success() {
+                        return Err(Error(format!("{url}: {}", String::from_utf8_lossy(&end.stderr).trim())));
                     }
                 }
                 if have < s.size {

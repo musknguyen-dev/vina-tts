@@ -23,7 +23,9 @@
 | Máy chủ, NAS | [Docker](#đưa-lên-web) |
 | Điện thoại, máy tính bảng | chạy vina-tts trên máy tính rồi mở trang từ điện thoại, xem bên dưới |
 
-Tùy chọn của bộ cài: `--no-model` chưa tải mô hình, `--from-source` tự biên dịch, `--archive TỆP` cài từ tệp có sẵn khi không có mạng, `--uninstall` gỡ. Trên Windows là `-NoModel`, `-FromSource`, `-Archive`, `-Uninstall`:
+Chương trình được dựng trên chính máy bạn. Nếu máy chưa có [Rust](https://rustup.rs) 1.89 trở lên, bộ cài tải một bản tạm rồi xóa đi khi xong. macOS cần công cụ dòng lệnh của Apple và Linux cần `gcc`; thiếu thì bộ cài chỉ cách cài.
+
+Tùy chọn của bộ cài: `--no-start` không tự mở sau khi cài, `--no-model` chưa tải mô hình, `--uninstall` gỡ. Trên Windows là `-NoStart`, `-NoModel`, `-Uninstall`:
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1))) -Uninstall

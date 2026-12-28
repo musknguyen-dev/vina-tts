@@ -13,7 +13,7 @@ readme = "../../README.md"
 [features]
 default = ["cli", "import"]
 # The `vina-tts` program: model download and HTTP server.
-cli = ["dep:lexopt", "dep:tiny_http", "dep:ureq", "dep:sha2"]
+cli = ["dep:lexopt", "dep:tiny_http", "dep:sha2"]
 # Read MP3, M4A, FLAC and OGG recordings when cloning (WAV always works).
 import = ["dep:symphonia"]
 
@@ -30,7 +30,6 @@ unicode-normalization = "0.1"
 regex = "1"
 lexopt = { version = "0.3", optional = true }
 tiny_http = { version = "0.12", optional = true }
-ureq = { version = "3", optional = true }
 sha2 = { version = "0.10", optional = true }
 symphonia = { version = "0.5", optional = true, default-features = false, features = ["mp3", "aac", "isomp4", "flac", "ogg", "vorbis", "wav", "pcm"] }
 

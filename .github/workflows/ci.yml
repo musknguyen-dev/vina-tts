@@ -23,26 +23,23 @@ jobs:
         shell: bash
         run: VINA_ISA=portable cargo test --profile quick -p vina-engine
       - run: cargo build -p vina-tts --no-default-features --lib
-      - name: Install and remove (Linux, macOS)
+      - name: Install as on a new computer, without Rust (Linux, macOS)
         if: runner.os != 'Windows'
         run: |
-          mkdir pack && cp target/quick/vina-tts pack/ && tar -czf pack.tar.gz pack
-          # A folder that is not in PATH yet.
-          export VINA_BIN="$HOME/vina-check/bin"
-          sh install.sh --archive pack.tar.gz --no-model
-          sh install.sh --archive pack.tar.gz --no-model
-          sh -c '. ~/.profile && vina-tts --version'
-          test "$(grep -c 'added by vina-tts' ~/.profile)" = 1
-          sh install.sh --uninstall
-          test ! -e "$VINA_BIN/vina-tts"
-          test "$(grep -c 'added by vina-tts' ~/.profile)" = 0
+          mkdir "$HOME/new"
+          new() { env -i HOME="$HOME/new" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$@"; }
+          new sh install.sh --no-model
+          test "$(ls -A "$HOME/new" | grep -c vina-tts-setup)" = 0
+          new sh -c '. ~/.profile && vina-tts --version'
+          test "$(grep -c 'added by vina-tts' "$HOME/new/.profile")" = 1
+          new sh install.sh --uninstall
+          test ! -e "$HOME/new/.local/bin/vina-tts"
+          test "$(grep -c 'added by vina-tts' "$HOME/new/.profile")" = 0
       - name: Install and remove (Windows)
         if: runner.os == 'Windows'
         shell: powershell
         run: |
-          Compress-Archive target/quick/vina-tts.exe pack.zip
-          ./install.ps1 -Archive pack.zip -NoModel
-          ./install.ps1 -Archive pack.zip -NoModel
+          ./install.ps1 -NoModel
           & "$env:LOCALAPPDATA\Programs\vina-tts\vina-tts.exe" --version
           ./install.ps1 -Uninstall
           if (Test-Path "$env:LOCALAPPDATA\Programs\vina-tts") { throw 'something is left' }

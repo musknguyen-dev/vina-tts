@@ -153,6 +153,10 @@ fn run(command: &str, a: Args) -> Result<()> {
     let home = vina_tts::home();
     let open = || Tts::with_threads(&home, a.threads);
     match command {
+        "pull" if a.precision.is_none() && model::is_ready(&home) => {
+            eprintln!("The model is already in {}", home.display());
+            Ok(())
+        }
         "pull" => pull(&home, a.precision.unwrap_or(Precision::I8), true),
         "speak" | "say" => {
             let text = text(&a)?;
@@ -301,7 +305,7 @@ fn run(command: &str, a: Args) -> Result<()> {
         }
         "serve" => {
             let page = format!("http://localhost:{}", a.port);
-            if a.open && is_running(&page) {
+            if a.open && is_running(a.port) {
                 show(&page);
                 return Ok(());
             }
@@ -332,11 +336,18 @@ fn run(command: &str, a: Args) -> Result<()> {
 }
 
 /// Is it vina-tts that answers there?
-fn is_running(page: &str) -> bool {
-    let agent: ureq::Agent =
-        ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(2))).build().into();
-    let answer = agent.get(format!("{page}/health")).call().ok().and_then(|mut r| r.body_mut().read_to_string().ok());
-    answer.is_some_and(|b| b.contains("\"status\":\"ok\""))
+fn is_running(port: u16) -> bool {
+    use std::io::{Read, Write};
+    let ask = || -> std::io::Result<String> {
+        let wait = std::time::Duration::from_secs(2);
+        let mut to = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), wait)?;
+        to.set_read_timeout(Some(wait))?;
+        to.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
+        let mut answer = String::new();
+        to.take(4096).read_to_string(&mut answer)?;
+        Ok(answer)
+    };
+    ask().is_ok_and(|a| a.contains("\"status\":\"ok\""))
 }
 
 /// Open the page in the browser.

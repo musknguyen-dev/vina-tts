@@ -23,7 +23,9 @@
 | Server, NAS | [Docker](#putting-it-online) |
 | Phone, tablet | run vina-tts on a computer and open its page, see below |
 
-Options: `--no-model` leaves the model for later, `--from-source` compiles, `--archive FILE` installs without a network, `--uninstall` removes. On Windows they are `-NoModel`, `-FromSource`, `-Archive` and `-Uninstall`:
+The program is compiled on your own computer. Without [Rust](https://rustup.rs) 1.89 or later, the installer fetches a temporary copy and deletes it afterwards. macOS needs Apple's command line tools and Linux needs `gcc`; if they are missing the installer says how to get them.
+
+Options: `--no-start` does not open it afterwards, `--no-model` leaves the model for later, `--uninstall` removes. On Windows they are `-NoStart`, `-NoModel` and `-Uninstall`:
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1))) -Uninstall

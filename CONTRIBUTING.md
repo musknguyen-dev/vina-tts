@@ -44,7 +44,7 @@ Run `vina-tts preview "the sentence"` and include its output in the issue.
 ## Releasing
 
 Update `version` in `Cargo.toml` and the changelog, then push a tag such as
-`v0.1.0`. The release workflow builds the programs into a draft release.
+`v0.1.0`. Releases hold the source only: people compile it with the installer.
 
 ## Licence
 

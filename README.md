@@ -38,7 +38,7 @@ macOS và Linux:
 curl -fsSL https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.sh | sh
 ```
 
-Lệnh này cài chương trình, tải mô hình một lần (khoảng 410 MB) và thêm vina-tts vào danh sách ứng dụng. Không cần quyền quản trị. Nếu chưa có bản dựng sẵn cho máy bạn, nó tự biên dịch và cần [Rust](https://rustup.rs) 1.89 trở lên.
+Chỉ một lệnh: vina-tts được dựng ngay trên máy bạn, mô hình được tải một lần (khoảng 410 MB), rồi trang web tự mở. Lần đầu mất vài phút. Không cần quyền quản trị, không cần cài gì trước trên Windows. Lần sau, mở vina-tts từ danh sách ứng dụng, hoặc:
 
 ```sh
 vina-tts serve --open     # mở trang web trên máy bạn

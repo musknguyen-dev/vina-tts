@@ -1,17 +1,17 @@
 <#
-Installs vina-tts for this user on Windows. No administrator needed.
+Sets vina-tts up for this user on Windows and opens its page. The program is
+compiled on this computer. No administrator and no Visual Studio needed.
 
   irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1 | iex
 
 With options:
-  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1))) -NoModel
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1))) -NoStart
 
-  -NoModel         do not download the speech model (about 410 MB) now
-  -FromSource      compile it here instead of taking the finished program
-  -Archive FILE    install a release archive that is already on this computer
+  -NoStart         do not start it afterwards
+  -NoModel         do not download the speech model (about 410 MB) and do not start
   -Uninstall       remove the program; your voices and the model are kept
 #>
-param([switch]$NoModel, [switch]$FromSource, [string]$Archive, [switch]$Uninstall)
+param([switch]$NoStart, [switch]$NoModel, [switch]$Uninstall)
 
 & {
   $ErrorActionPreference = 'Stop'
@@ -41,42 +41,50 @@ param([switch]$NoModel, [switch]$FromSource, [string]$Archive, [switch]$Uninstal
     $key.Close()
   }
 
-  # The program of an archive, if it runs here.
-  function Expand-Program([string]$zip) {
-    Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $tmp 'out')
-    $found = Get-ChildItem (Join-Path $tmp 'out') -Recurse -Filter vina-tts.exe | Select-Object -First 1
-    if (-not $found) { return $null }
-    try { $null = & $found.FullName --version } catch { return $null }
-    if ($LASTEXITCODE -ne 0) { return $null }
-    $found.FullName
+  # A Rust compiler of its own, thrown away afterwards. This kind brings its linker along.
+  function Get-Rust {
+    Write-Host 'Fetching the Rust compiler (only for this, removed afterwards)'
+    $env:RUSTUP_HOME = Join-Path $tmp 'rustup'
+    $env:CARGO_HOME = Join-Path $tmp 'cargo'
+    $env:RUSTUP_INIT_SKIP_PATH_CHECK = 'yes'
+    $env:RUSTUP_TOOLCHAIN = $null
+    $url = 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe'
+    $setup = Join-Path $tmp 'rustup-init.exe'
+    Invoke-WebRequest $url -OutFile $setup -UseBasicParsing
+    $sum = ([string](Invoke-RestMethod "$url.sha256" -UseBasicParsing)).Trim().Split(' ')[0]
+    if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $sum) { throw 'the download is damaged: its SHA-256 is wrong' }
+    & $setup -y -q --no-modify-path --profile minimal --default-host x86_64-pc-windows-gnu --default-toolchain stable -c rust-mingw | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'the Rust compiler could not be fetched' }
+    Join-Path $env:CARGO_HOME 'bin\cargo.exe'
   }
 
-  function Get-Release {
-    if (-not [Environment]::Is64BitOperatingSystem) { Write-Host 'There is no finished program for 32-bit Windows.'; return $null }
-    $base = "https://github.com/$repo/releases/latest/download"
-    $sums = Join-Path $tmp 'sums.txt'
-    try { Invoke-WebRequest "$base/SHA256SUMS.txt" -OutFile $sums -UseBasicParsing }
-    catch { Write-Host 'There is no finished release yet.'; return $null }
-    # Windows on ARM runs this one too.
-    $line = Get-Content $sums | Where-Object { $_ -match '-x86_64-pc-windows-msvc\.zip$' } | Select-Object -First 1
-    if (-not $line) { Write-Host 'The release has no program for Windows.'; return $null }
-    $sum, $name = $line -split '\s+\*?', 2
-    Write-Host "Downloading $name"
-    $zip = Join-Path $tmp 'archive.zip'
-    Invoke-WebRequest "$base/$name" -OutFile $zip -UseBasicParsing
-    if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sum) { throw 'the download is damaged: its SHA-256 is wrong' }
-    Expand-Program $zip
+  function Invoke-Build([string]$cargo) {
+    $from = if ($source) { '--path', (Join-Path $source 'crates\vina-tts') } else { '--git', "https://github.com/$repo", 'vina-tts' }
+    # Without the pipe its output would become the result of this function.
+    & $cargo install --quiet --locked --no-track --root (Join-Path $tmp 'new') @from | Out-Host
+    $LASTEXITCODE -eq 0
   }
 
   function Build-Program {
+    if (-not [Environment]::Is64BitOperatingSystem) { throw 'vina-tts needs a 64-bit Windows' }
+    # As fast as the release profile when it speaks, and much quicker to compile.
+    $env:CARGO_PROFILE_RELEASE_LTO = 'off'
+    $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '16'
+    $env:CARGO_TARGET_DIR = Join-Path $tmp 'target'
     $cargo = (Get-Command cargo -ErrorAction SilentlyContinue).Source
     if (-not $cargo) { $cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe' }
-    if (-not (Test-Path $cargo)) { throw 'compiling needs Rust. Install it from https://rustup.rs and run this again.' }
-    Write-Host 'Compiling vina-tts. This takes a few minutes.'
-    # Without the pipe its output would become the result of this function.
-    & $cargo install --git "https://github.com/$repo" --locked --root (Join-Path $tmp 'cargo') vina-tts | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw 'compiling failed' }
-    Join-Path $tmp 'cargo\bin\vina-tts.exe'
+    $rustc = Join-Path (Split-Path $cargo) 'rustc.exe'
+    $ready = $false
+    if ((Test-Path $cargo) -and (Test-Path $rustc)) {
+      # The other kind of Rust for Windows needs the linker of Visual Studio, which may be missing.
+      $about = (& $rustc -vV) -join ' '
+      $ready = $about -match 'release: 1\.(\d+)\.' -and [int]$Matches[1] -ge 89 -and $about -match 'host: x86_64-pc-windows-gnu( |$)' -and
+        (Test-Path (Join-Path (& $rustc --print sysroot) 'lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained\x86_64-w64-mingw32-gcc.exe'))
+    }
+    if (-not $ready) { $cargo = Get-Rust }
+    Write-Host 'Compiling vina-tts on this computer. This takes a minute or two.'
+    if (-not (Invoke-Build $cargo)) { throw 'compiling failed' }
+    Join-Path $tmp 'new\bin\vina-tts.exe'
   }
 
   if ($Uninstall) {
@@ -89,23 +97,27 @@ param([switch]$NoModel, [switch]$FromSource, [string]$Archive, [switch]$Uninstal
     return
   }
 
-  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('vina-tts-' + [Guid]::NewGuid())
+  # Set when this is run from a copy of the source, not through iex.
+  $source = if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'crates\vina-tts'))) { $PSScriptRoot }
+  $names = 'RUSTUP_HOME', 'CARGO_HOME', 'RUSTUP_INIT_SKIP_PATH_CHECK', 'RUSTUP_TOOLCHAIN', 'CARGO_PROFILE_RELEASE_LTO', 'CARGO_PROFILE_RELEASE_CODEGEN_UNITS', 'CARGO_TARGET_DIR'
+  $before = @{}
+  foreach ($n in $names) { $before[$n] = [Environment]::GetEnvironmentVariable($n) }
+  # Short, because many programs stop at paths of 260 characters.
+  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('vina-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
   $null = New-Item -ItemType Directory $tmp
   try {
-    $new = $null
-    if ($Archive) {
-      $new = Expand-Program $Archive
-      if (-not $new) { throw "$Archive holds no vina-tts that runs here" }
-    } elseif (-not $FromSource) { $new = Get-Release }
-    if (-not $new) { $new = Build-Program }
-
+    $new = Build-Program
     $null = New-Item -ItemType Directory -Force $bin
     # A program that is running cannot be replaced, but it can be renamed.
     if (Test-Path "$exe.old") { Remove-Item "$exe.old" -Force -ErrorAction SilentlyContinue }
     if (Test-Path $exe) { Move-Item $exe "$exe.old" -Force }
     Copy-Item $new $exe
     Remove-Item "$exe.old" -Force -ErrorAction SilentlyContinue
-  } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+  } finally {
+    # This window stays open: its settings go back to what they were.
+    foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $before[$n]) }
+    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+  }
 
   Write-Host "Installed $(& $exe --version) in $bin"
   Edit-UserPath $true
@@ -116,8 +128,14 @@ param([switch]$NoModel, [switch]$FromSource, [string]$Archive, [switch]$Uninstal
   $link.WorkingDirectory = $env:USERPROFILE
   $link.Description = 'Vietnamese text to speech'
   $link.Save()
-  if (-not $NoModel) { & $exe pull; if ($LASTEXITCODE -ne 0) { throw 'the model could not be downloaded; run: vina-tts pull' } }
   Write-Host ''
   Write-Host '  vina-tts serve --open    the web page, also in the Start menu'
   Write-Host '  vina-tts mcp add         let Claude, Cursor and other assistants use it'
+  Write-Host ''
+  if ($NoModel) { return }
+  & $exe pull
+  if ($LASTEXITCODE -ne 0) { throw 'the model could not be downloaded; run: vina-tts pull' }
+  if ($NoStart) { return }
+  Write-Host 'The page opens in your browser. Close this window or press Ctrl+C to stop vina-tts.'
+  & $exe serve --open
 }

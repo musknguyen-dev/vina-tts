@@ -15,6 +15,7 @@ blending, subtitles, command line, web page and OpenAI-compatible server.
   the page.
 - `vina-tts mcp`: AI assistants can speak, dub and learn voices; `vina-tts mcp add`
   sets up Claude Desktop, Claude Code and Cursor.
-- Installers for Windows, macOS and Linux; `serve --open` shows the page.
+- One command sets it up on Windows, macOS and Linux: it compiles on the user's
+  own computer, fetches the model and opens the page.
 - A `Dockerfile` and a Cloudflare Worker in `web` to put the page online.
 - Speak into the microphone and be heard in up to three voices on the page.
