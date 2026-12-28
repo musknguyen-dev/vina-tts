@@ -24,8 +24,6 @@ Listen (Vietnamese): [a story](docs/samples/ke-chuyen.mp3) · [two people talkin
 | Cost | free | free | 3,000 characters a day free, then paid |
 | Source code | open | open | closed |
 
-<sub>Measured on 27 December 2026 on a Core i5-14400, Windows 11, 8 threads, with `vieneu` 3.9.2 in int8. Words misheard: 40 sentences, 4 voices, each read twice, transcribed by Whisper large-v3; the difference is within chance. The two that run locally share one open model, so their voice quality is equal; they differ in the engine.</sub>
-
 ## Start
 
 Windows, in PowerShell:

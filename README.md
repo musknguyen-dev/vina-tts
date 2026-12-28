@@ -24,8 +24,6 @@ Nghe thử: [kể chuyện](docs/samples/ke-chuyen.mp3) · [hai người nói ch
 | Chi phí | miễn phí | miễn phí | miễn phí 3.000 ký tự mỗi ngày, sau đó trả phí |
 | Mã nguồn | mở | mở | đóng |
 
-<sub>Đo ngày 27/12/2026 trên Core i5-14400, Windows 11, 8 luồng, gói `vieneu` 3.9.2 bản int8. Số từ nghe sai: 40 câu, 4 giọng, mỗi câu đọc 2 lượt, Whisper large-v3 nghe lại; chênh lệch nằm trong mức ngẫu nhiên. Hai bản chạy trên máy dùng chung một mô hình mã nguồn mở nên chất giọng ngang nhau; khác nhau ở phần chạy mô hình.</sub>
-
 ## Bắt đầu
 
 Windows, trong PowerShell:
