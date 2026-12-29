@@ -71,6 +71,8 @@ pub trait V8: Copy {
     unsafe fn splat(v: f32) -> Self;
     unsafe fn load(p: *const f32) -> Self;
     unsafe fn store(self, p: *mut f32);
+    /// Eight bfloat16 values.
+    unsafe fn load_half(p: *const u16) -> Self;
     unsafe fn add(self, o: Self) -> Self;
     unsafe fn sub(self, o: Self) -> Self;
     unsafe fn mul(self, o: Self) -> Self;
@@ -113,6 +115,10 @@ impl V8 for Plain {
     #[inline(always)]
     unsafe fn store(self, p: *mut f32) {
         std::ptr::write_unaligned(p.cast(), self.0)
+    }
+    #[inline(always)]
+    unsafe fn load_half(p: *const u16) -> Self {
+        lanes!(|i| f32::from_bits((p.add(i).read_unaligned() as u32) << 16))
     }
     #[inline(always)]
     unsafe fn add(self, o: Self) -> Self {
@@ -186,6 +192,11 @@ mod x86 {
         #[inline(always)]
         unsafe fn store(self, p: *mut f32) {
             _mm256_storeu_ps(p, self.0)
+        }
+        #[inline(always)]
+        unsafe fn load_half(p: *const u16) -> Self {
+            let v = _mm256_cvtepu16_epi32(_mm_loadu_si128(p.cast()));
+            Avx(_mm256_castsi256_ps(_mm256_slli_epi32::<16>(v)))
         }
         #[inline(always)]
         unsafe fn add(self, o: Self) -> Self {
@@ -271,6 +282,11 @@ mod arm {
         unsafe fn store(self, p: *mut f32) {
             vst1q_f32(p, self.0);
             vst1q_f32(p.add(4), self.1)
+        }
+        #[inline(always)]
+        unsafe fn load_half(p: *const u16) -> Self {
+            let half = |v| vreinterpretq_f32_u32(vshll_n_u16::<16>(v));
+            Neon(half(vld1_u16(p)), half(vld1_u16(p.add(4))))
         }
         #[inline(always)]
         unsafe fn add(self, o: Self) -> Self {

@@ -2,14 +2,13 @@
 //! frame (80 ms) per step, and a one-layer acoustic decoder that spells out
 //! the 16 codes of that frame.
 
-use crate::bytes::Bytes;
 use crate::codec::{CODEBOOKS, CODEBOOK_SIZE};
 use crate::linear::{Linear, Precision};
 use crate::math::argmax;
 use crate::net::{rows, Cache, Ffn, Layer, Norm, Rope, Slot, Stack};
 use crate::pool::{Pool, Shared2};
 use crate::sample::{Sampler, Sampling};
-use crate::store::{from_bf16, Raw, Result, Store};
+use crate::store::{Raw, Result, Rows, Store};
 
 pub const HIDDEN: usize = 768;
 pub const SPEAKER_DIM: usize = 192;
@@ -29,11 +28,15 @@ pub type Frame = [u16; CODEBOOKS];
 pub struct Voice {
     pub speaker: Vec<f32>,
     pub reference: Vec<Frame>,
+    /// Added to what the network makes of the speaker: a mood. May be empty.
+    pub lean: Vec<f32>,
 }
 
 pub struct SpeechModel {
-    text: Bytes,
-    audio: Bytes,
+    text: Rows,
+    /// The table of codes; with 4 bits the heads, which are the same numbers,
+    /// serve as that as well.
+    audio: Option<Rows>,
     slots: Vec<f32>,
     speaker_w: Vec<f32>,
     speaker_b: Vec<f32>,
@@ -65,16 +68,25 @@ impl SpeechModel {
         fn rms(s: &mut Store, name: String, len: usize) -> Result<Norm> {
             Ok(Norm::Rms { w: floats(s, &name, len)?, eps: EPS })
         }
+        // The acoustic decoder runs 16 times per frame from the cache: fewer bits
+        // would gain little there, and it suffers from them more than the rest.
+        let fine = if p == Precision::I4 { Precision::I8 } else { p };
         let audio_weight = |i: usize| format!("tts.audio_embeddings.{i}.weight");
-        let text =
-            s.halves("tts.text", TEXT_VOCAB * HIDDEN, |r| r.get("tts.text_embeddings.weight", TEXT_VOCAB * HIDDEN))?;
-        let audio = s.halves("tts.audio", CODEBOOKS * CODEBOOK_SIZE * HIDDEN, |r| {
-            let mut out = Vec::new();
-            for i in 0..CODEBOOKS {
-                out.extend(r.get(&audio_weight(i), CODEBOOK_SIZE * HIDDEN)?);
-            }
-            Ok(out)
+        let small = p == Precision::I4;
+        let text = s.rows("tts.text", (TEXT_VOCAB, HIDDEN), small, |r| {
+            r.get("tts.text_embeddings.weight", TEXT_VOCAB * HIDDEN)
         })?;
+        let audio = if small {
+            None
+        } else {
+            Some(s.rows("tts.audio", (CODEBOOKS * CODEBOOK_SIZE, HIDDEN), false, |r| {
+                let mut out = Vec::new();
+                for i in 0..CODEBOOKS {
+                    out.extend(r.get(&audio_weight(i), CODEBOOK_SIZE * HIDDEN)?);
+                }
+                Ok(out)
+            })?)
+        };
 
         let mut layers = Vec::new();
         for i in 0..12 {
@@ -120,14 +132,14 @@ impl SpeechModel {
         let l = "tts.acoustic_decoder.layers.0";
         let layer = Layer {
             norm1: rms(s, format!("{l}.norm1.weight"), HIDDEN)?,
-            qkv: s.linear(&format!("{l}.qkv"), (3 * HIDDEN, HIDDEN), p, |r| {
+            qkv: s.linear(&format!("{l}.qkv"), (3 * HIDDEN, HIDDEN), fine, |r| {
                 r.get(&format!("{l}.attn.qkv.weight"), 3 * HIDDEN * HIDDEN)
             })?,
             qk_norm: Some((
                 floats(s, &format!("{l}.attn.q_norm.weight"), 96)?,
                 floats(s, &format!("{l}.attn.k_norm.weight"), 96)?,
             )),
-            out: s.linear(&format!("{l}.out"), (HIDDEN, HIDDEN), p, |r| {
+            out: s.linear(&format!("{l}.out"), (HIDDEN, HIDDEN), fine, |r| {
                 r.get(&format!("{l}.attn.o_proj.weight"), HIDDEN * HIDDEN)
             })?,
             norm2: rms(s, format!("{l}.norm2.weight"), HIDDEN)?,
@@ -135,7 +147,7 @@ impl SpeechModel {
                 s,
                 l,
                 2048,
-                p,
+                fine,
                 format!("{l}.ff_gate.weight"),
                 format!("{l}.ff_up.weight"),
                 format!("{l}.ff_down.weight"),
@@ -172,7 +184,7 @@ impl SpeechModel {
             backbone_norm: rms(s, "tts.semantic_backbone.norm.weight".into(), HIDDEN)?,
             acoustic,
             acoustic_norm: rms(s, "tts.acoustic_decoder.norm.weight".into(), HIDDEN)?,
-            stop_head: s.linear("tts.stop_head", (TEXT_VOCAB, HIDDEN), p, |r| {
+            stop_head: s.linear("tts.stop_head", (TEXT_VOCAB, HIDDEN), fine, |r| {
                 r.get("tts.text_embeddings.weight", TEXT_VOCAB * HIDDEN)
             })?,
             heads,
@@ -180,13 +192,15 @@ impl SpeechModel {
     }
 
     fn add_text(&self, y: &mut [f32], id: u32) {
-        let row = &self.text.as_slice::<u16>()[id as usize * HIDDEN..][..HIDDEN];
-        y.iter_mut().zip(row).for_each(|(y, v)| *y += from_bf16(*v));
+        self.text.add(y, id as usize);
     }
 
     fn add_code(&self, y: &mut [f32], book: usize, code: u16) {
-        let at = (book * CODEBOOK_SIZE + code as usize % CODEBOOK_SIZE) * HIDDEN;
-        y.iter_mut().zip(&self.audio.as_slice::<u16>()[at..][..HIDDEN]).for_each(|(y, v)| *y += from_bf16(*v));
+        let code = code as usize % CODEBOOK_SIZE;
+        match &self.audio {
+            Some(table) => table.add(y, book * CODEBOOK_SIZE + code),
+            None => self.heads[book].add_row(y, code),
+        }
     }
 
     /// Embed one row of the prompt or of the generated speech.
@@ -207,6 +221,7 @@ impl SpeechModel {
             .collect();
         let mut y = vec![0f32; HIDDEN];
         self.speaker_norm.apply(&mut y, &x);
+        y.iter_mut().zip(&voice.lean).for_each(|(y, l)| *y += l);
         y
     }
 
@@ -369,6 +384,11 @@ pub struct Utterance {
 }
 
 impl Utterance {
+    /// Its prompt has been read and there is a first frame.
+    pub fn started(&self) -> bool {
+        !self.frames.is_empty() || self.stopped
+    }
+
     pub fn finished(&self) -> bool {
         self.stopped || self.frames.len() >= self.max_frames
     }

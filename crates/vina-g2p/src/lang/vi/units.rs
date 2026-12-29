@@ -24,6 +24,7 @@ use crate::lang::vi::num2vi::{n2w, n2w_decimal};
 use crate::lang::vi::resources::{CURRENCY_KEY, CURRENCY_SYMBOL_MAP, MEASUREMENT_KEY_VI, VI_LETTER_NAMES};
 use fancy_regex::{Captures, Regex as FRegex};
 use once_cell::sync::Lazy;
+use regex::Regex;
 
 // ── Number helpers ──────────────────────────────────────────────────────────
 
@@ -82,7 +83,8 @@ fn expand_mixed_sep(num_str: &str) -> String {
 fn expand_single_sep(num_str: &str) -> String {
     if num_str.contains(',') {
         let parts: Vec<&str> = num_str.split(',').collect();
-        if parts.len() > 2 || (parts.len() == 2 && parts[1].len() == 3) {
+        // "0,125 m" is a fraction: no number of thousands starts with 0.
+        if parts.len() > 2 || (parts[1].len() == 3 && !parts[0].starts_with('0')) {
             return n2w(&num_str.replace(',', ""));
         }
         let dec_part = parts[1].trim_end_matches('0');
@@ -93,7 +95,7 @@ fn expand_single_sep(num_str: &str) -> String {
     }
 
     let parts: Vec<&str> = num_str.split('.').collect();
-    if parts.len() > 2 || (parts.len() == 2 && parts[1].len() == 3) {
+    if parts.len() > 2 || (parts[1].len() == 3 && !parts[0].starts_with('0')) {
         return n2w(&num_str.replace('.', ""));
     }
     let dec_part = parts[1].trim_end_matches('0');
@@ -385,10 +387,44 @@ pub fn expand_compound_units(text: &str) -> String {
         .to_string()
 }
 
+/// What is counted or paid comes in whole numbers.
+static RE_COUNTED: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        r"(?i)^\s*(?:đồng|người|lượt|bước|cái|chiếc|con|quyển|cuốn|sản phẩm|khách|căn|hộ|trường hợp|ca|học sinh|sinh viên|nhân viên|đơn|từ|chữ|ký tự|trang|xe|vé|phiếu|bài|video|view|like)(?:[^\p{L}]|$)",
+    )
+    .unwrap()
+});
+
+static RE_MAGNITUDE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)^\s*(?:tỷ|tỉ|triệu|nghìn|ngàn)(?:[^\p{L}]|$)").unwrap());
+
+static RE_CODE_BEFORE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?i)(?:^|[^\p{L}])(?:mã|tài khoản|stk|điện thoại|sđt|hotline|tổng đài|id|sê-ri|serial|cmnd|cccd|căn cước|chứng minh)[^\d.!?;]{0,24}$").unwrap()
+});
+
+/// Whether the comma of "1,500" sets thousands apart, given what follows. As a
+/// decimal mark it is not followed by three digits that end in a useless 0.
+fn comma_is_for_thousands(number: &str, after: &str) -> bool {
+    if number.starts_with('0') {
+        return false;
+    }
+    if number.ends_with("000") || RE_COUNTED.is_match(after) {
+        return true;
+    }
+    number.ends_with('0') && !RE_MAGNITUDE.is_match(after)
+}
+
+/// Whether a long run of digits is an amount and not a code to be spelled out.
+pub fn is_amount(digits: &str, before: &str, after: &str) -> bool {
+    let plausible = !digits.starts_with('0') && digits.len() <= 13;
+    plausible && (digits.ends_with("000") || RE_COUNTED.is_match(after)) && !RE_CODE_BEFORE.is_match(before)
+}
+
 pub fn fix_english_style_numbers(text: &str) -> String {
     RE_ENGLISH_STYLE_NUMBERS
         .replace_all(text, |caps: &Captures| {
-            let val = caps.get(0).unwrap().as_str();
+            let found = caps.get(0).unwrap();
+            let val = found.as_str();
             let has_comma = val.contains(',');
             let has_dot = val.contains('.');
             if val.chars().filter(|&c: &char| c == ',').count() > 1
@@ -401,6 +437,9 @@ pub fn fix_english_style_numbers(text: &str) -> String {
                 }
             } else if has_comma && has_dot {
                 val.replace(',', "").replace('.', ",")
+            } else if comma_is_for_thousands(val, &text[found.end()..]) && !text[..found.start()].ends_with(['.', ','])
+            {
+                val.replace(',', "")
             } else {
                 val.to_string()
             }

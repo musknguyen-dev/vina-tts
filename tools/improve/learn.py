@@ -154,28 +154,33 @@ def collate(takes, voices, device):
     return [x.to(device) for x in (rows, codes, has, mask, speaker, at)]
 
 
-def pairs(folder, least):
-    """(best, worst) of the takes of every sentence, if they differ enough."""
+def pairs(folder, least, like=0.0, per=1):
+    """(best, worst) of the takes of every sentence, if they differ enough; up to `per` for each.
+
+    With `like`, sounding like the voice counts as well: 0.1 more likeness is
+    then worth as much as `like` / 10 more clearness."""
     key = lambda t: (t["line"], t["take"])
     takes = {key(t): t for t in map(json.loads, open(f"{folder}/takes.jsonl", encoding="utf-8"))}
     lines = {}
     for s in map(json.loads, open(f"{folder}/scores.jsonl", encoding="utf-8")):
         lines.setdefault(s["line"], []).append(s)
     out = []
+    worth = lambda s: s["clear"] + like * s["like"]
     for group in lines.values():
         # Unusually slow or fast is no way to be clear.
         usual = np.median([s["frames"] for s in group])
-        fine = [s for s in group if s["stopped"] and abs(s["frames"] / usual - 1) < 0.15]
-        if len(fine) < 2:
-            continue
-        # Speaking slowly is the easy way to be clear: the example may not take
-        # longer than usual, or every round would be a little slower.
-        brisk = [s for s in fine if s["frames"] <= usual]
-        if not brisk:
-            continue
-        good, bad = max(brisk, key=lambda s: s["clear"]), min(fine, key=lambda s: s["clear"])
-        if good["clear"] - bad["clear"] > least:
+        fine = sorted((s for s in group if s["stopped"] and abs(s["frames"] / usual - 1) < 0.15), key=worth)
+        for _ in range(per):
+            # Speaking slowly is the easy way to be clear: the example may not take
+            # longer than usual, or every round would be a little slower.
+            brisk = [s for s in fine if s["frames"] <= usual]
+            if len(fine) < 2 or not brisk:
+                break
+            good, bad = brisk[-1], fine[0]
+            if worth(good) - worth(bad) <= least:
+                break
             out.append((takes[key(good)], takes[key(bad)]))
+            fine = [s for s in fine if s is not good and s is not bad]
     return out
 
 
@@ -189,6 +194,8 @@ def main():
     p.add_argument("--beta", type=float, default=0.1, help="how strongly to hold on to the model as it was")
     p.add_argument("--follow", type=float, default=0.2, help="weight of imitating the good take")
     p.add_argument("--least", type=float, default=0.05, help="smallest difference in clearness that counts")
+    p.add_argument("--like", type=float, default=0.0, help="how much likeness to the voice counts next to clearness")
+    p.add_argument("--pairs", type=int, default=1, help="most pairs of takes of one sentence")
     a = p.parse_args()
     random.seed(1); torch.manual_seed(1)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -197,7 +204,7 @@ def main():
     voices, data = {}, []
     for f in a.takes:
         voices.update(json.load(open(f"{f}/voices.json", encoding="utf-8")))
-        data += pairs(f, a.least)
+        data += pairs(f, a.least, a.like, a.pairs)
     learn = [q for c in made.values() for q in (c.up, c.down)]
     print(f"{len(data)} pairs, {sum(q.numel() for q in learn) / 1e6:.1f} M numbers to learn", flush=True)
     half = lambda: torch.autocast(device, dtype=torch.bfloat16)

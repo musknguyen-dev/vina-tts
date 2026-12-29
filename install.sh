@@ -6,7 +6,7 @@
 #
 # Options (after `sh -s --` when piped):
 #   --no-start        do not start it afterwards
-#   --no-model        do not download the speech model (about 410 MB) and do not start
+#   --no-model        do not download the speech model (130 MB) and do not start
 #   --uninstall       remove the program; your voices and the model are kept
 set -eu
 

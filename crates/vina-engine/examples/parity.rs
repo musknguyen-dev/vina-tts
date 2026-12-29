@@ -38,6 +38,7 @@ fn main() {
     let voice = Voice {
         speaker: v["speaker_emb"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect(),
         reference: v["codes"].as_array().unwrap().iter().map(frame).collect(),
+        lean: Vec::new(),
     };
     let greedy = Sampling { temperature: 0.0, ..Default::default() };
     for (i, item) in gold.as_array().unwrap().iter().enumerate() {

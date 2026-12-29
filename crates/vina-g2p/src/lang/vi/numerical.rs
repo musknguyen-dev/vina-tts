@@ -30,7 +30,7 @@ static RE_ORDINAL: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(thứ|hạng)(\s
 
 static RE_PHONE: Lazy<Regex> = Lazy::new(|| Regex::new(r"((\+84|84|0|0084)(3|5|7|8|9)[0-9]{8})").unwrap());
 
-static RE_DOT_SEP: Lazy<Regex> = Lazy::new(|| Regex::new(r"\d+(\.\d{3})+").unwrap());
+static RE_DOT_SEP: Lazy<Regex> = Lazy::new(|| Regex::new(r"[1-9]\d*(\.\d{3})+").unwrap());
 
 fn normalize_dot_sep(number: &str) -> String {
     if RE_DOT_SEP.is_match(number) && number.chars().filter(|&c: &char| c == '.').count() > 0 {

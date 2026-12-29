@@ -2,11 +2,31 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.2.0, "vina-tts-micro" (2026-12-29)
 
+- The standard model is now vina-tts-micro: the official weights trained further and
+  rounded to 4 bits. 130 MB to download instead of 410, ready to use, nothing to convert.
+  `pull` and the installer replace the old standard model with it. A model trained on your
+  computer is kept, and `pull --precision i8` still gives the official one.
+- A download that arrives damaged is started anew on Windows too.
+- Moods: `[vui]`, `[buồn]`, `[giận]`, `[ngạc nhiên]` and `[dịu dàng]` (or their English
+  names) in front of a sentence, `--mood`, `"mood"` in the API and a list on the page. The
+  network speaks them itself, the sound is not processed. Without a mark nothing changes.
 - Faster, with the same sound to the last sample: long texts about 1.8 times, single
   sentences about 1.2 times, on an Intel Core i5-14400. Eight people can listen at
   once without gaps where there were some before. Long texts take a little more memory.
+- `vina-tts shrink FOLDER` makes a copy of the model of less than half the size: the
+  network that speaks in 4 bits, the files for learning voices in 8 bits. Single
+  sentences are faster with it too.
+- A first sound comes sooner: after three frames instead of five, and the prompts of
+  others wait while somebody has heard nothing yet.
+- `tools/improve/refine.py` learns from every practice take, not only the best and the
+  worst of a sentence. One round: 12.0 to 10.9% of the words misheard.
+- `tools/improve/compress.py` rounds weights to 4 bits with regard to what the network
+  hears. `practice` takes `--temperature`. Voices of central Vietnam are no longer
+  practised: the recogniser takes their accent for mistakes.
+- Numbers: "1,000 người", "20,000" and "1000000 đồng" are read as amounts, not as
+  "một", "hai mươi" or digit by digit; "0,125 m" and "0.125 m" as fractions, not as 125.
 - `web`: a public trial with a check against robots and limits for every day.
 
 ## 0.1.0 (2026-12-28)

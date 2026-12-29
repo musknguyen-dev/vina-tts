@@ -16,6 +16,7 @@ use vina_g2p::script::split_sentences;
 use vina_g2p::{Boundary, Chunk, Frontend, FrontendOptions};
 
 use crate::engine::{gone, ChunkJob, Command, Engine, Event, Job};
+use crate::moods::{at_marks, Mood, MOODS};
 use crate::voices::{Library, VoiceInfo, DEFAULT};
 use crate::words::Words;
 use crate::{err, model, Result};
@@ -29,6 +30,8 @@ const PORTION: usize = 1500;
 pub struct Options {
     /// Name of a voice in the library.
     pub voice: String,
+    /// Name of a mood for all that has no mark of its own, see [`crate::moods`].
+    pub mood: Option<String>,
     /// 0.5 to 2.5; the pitch does not change.
     pub speed: f32,
     /// The same seed always gives the same speech.
@@ -45,6 +48,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             voice: DEFAULT.into(),
+            mood: None,
             speed: 1.0,
             seed: 0,
             sampling: Sampling::default(),
@@ -56,6 +60,14 @@ impl Default for Options {
 }
 
 impl Options {
+    fn mood(&self) -> Result<Option<&'static Mood>> {
+        let Some(name) = self.mood.as_deref().filter(|m| !m.trim().is_empty()) else { return Ok(None) };
+        let known = || MOODS.iter().map(|m| m.name).collect::<Vec<_>>().join(", ");
+        Mood::find(name)
+            .map(Some)
+            .ok_or_else(|| crate::Error(format!("unknown mood \"{name}\"; there are {}", known())))
+    }
+
     fn check(&self) -> Result<()> {
         let s = &self.sampling;
         if !Stretcher::SPEEDS.contains(&self.speed) {
@@ -108,8 +120,8 @@ impl Speech {
     }
 }
 
-/// What is said, and by whom.
-type Line = (Chunk, VoiceInfo);
+/// What is said, by whom, and how loud.
+type Line = (Chunk, VoiceInfo, f32);
 
 /// A script split into chunks, ready to be spoken.
 ///
@@ -133,14 +145,30 @@ impl Drop for Close<'_> {
 /// Some lines of a script for one voice.
 struct Portion {
     voice: VoiceInfo,
+    mood: Option<&'static Mood>,
     text: String,
     /// The paragraph goes on in the next portion.
     cut: bool,
 }
 
 impl Portion {
-    fn new(voice: VoiceInfo) -> Self {
-        Self { voice, text: String::new(), cut: false }
+    fn new(voice: VoiceInfo, mood: Option<&'static Mood>) -> Self {
+        Self { voice, mood, text: String::new(), cut: false }
+    }
+
+    /// The voice in this mood.
+    fn speaker(&self) -> VoiceInfo {
+        let mut v = self.voice.clone();
+        if let Some(m) = self.mood {
+            v.voice = Arc::new(Voice { lean: m.direction(), ..(*v.voice).clone() });
+        }
+        v
+    }
+
+    /// Nothing to say so far, though perhaps a pause.
+    fn is_blank(&self) -> bool {
+        let t = self.text.trim();
+        t.is_empty() || (t.starts_with('[') && t.find(']') == Some(t.len() - 1))
     }
 }
 
@@ -308,12 +336,14 @@ impl Tts {
     }
 
     /// Check a script and find out who reads what. A line that starts with
-    /// `@Name:` switches to that voice until the next one does.
+    /// `@Name:` switches to that voice until the next one does. A mark such as
+    /// `[vui]` sets the mood up to the next one or the end of the line.
     pub fn prepare(&self, script: &str, o: &Options) -> Result<Prepared> {
         o.check()?;
+        let usual = o.mood()?;
         let library = self.library();
         let main = library.get(&o.voice)?;
-        let mut parts = VecDeque::from([Portion::new(main)]);
+        let mut parts = VecDeque::from([Portion::new(main, usual)]);
         let script = self.words().replace(script);
         // Shorter lines are read together with their neighbours.
         let short = 2 * o.frontend.min_chars.max(20);
@@ -322,20 +352,37 @@ impl Tts {
             let mut rest = line;
             if let Some((name, text)) = line.trim_start().strip_prefix('@').and_then(|l| l.split_once(':')) {
                 if let Some(v) = library.find(name.trim()) {
-                    parts.push_back(Portion::new(v.clone()));
+                    parts.push_back(Portion::new(v.clone(), usual));
                     rest = text;
                 }
             }
-            for (i, piece) in pieces(rest, short).into_iter().enumerate() {
-                let part = parts.back_mut().unwrap();
-                if i > 0 || (part.text.len() + piece.len() > PORTION && !after_short && piece.len() > short) {
-                    part.cut = i > 0;
-                    let voice = part.voice.clone();
-                    parts.push_back(Portion::new(voice));
+            let marked = at_marks(rest);
+            let (many, mut begun) = (marked.len() > 1, false);
+            for (mark, text) in marked {
+                if many && text.trim().is_empty() {
+                    continue;
                 }
+                let mood = mark.unwrap_or(usual);
                 let part = parts.back_mut().unwrap();
-                part.text.push_str(&piece);
-                part.text.push('\n');
+                if part.mood != mood {
+                    // A pause in front of a mark is kept for what comes now.
+                    let pause = if part.is_blank() { std::mem::take(&mut part.text) } else { String::new() };
+                    part.cut = begun;
+                    let next = Portion { text: pause, ..Portion::new(part.voice.clone(), mood) };
+                    parts.push_back(next);
+                }
+                for (i, piece) in pieces(text, short).into_iter().enumerate() {
+                    let part = parts.back_mut().unwrap();
+                    if i > 0 || (part.text.len() + piece.len() > PORTION && !after_short && piece.len() > short) {
+                        part.cut = i > 0;
+                        let next = Portion::new(part.voice.clone(), mood);
+                        parts.push_back(next);
+                    }
+                    let part = parts.back_mut().unwrap();
+                    part.text.push_str(&piece);
+                    part.text.push('\n');
+                }
+                begun = true;
             }
             if !rest.trim().is_empty() {
                 after_short = rest.len() <= short;
@@ -367,7 +414,8 @@ impl Tts {
             if chunks.is_empty() {
                 continue;
             }
-            script.chunks.extend(chunks.into_iter().map(|c| (c, part.voice.clone())));
+            let (voice, gain) = (part.speaker(), part.mood.map_or(1.0, Mood::gain));
+            script.chunks.extend(chunks.into_iter().map(|c| (c, voice.clone(), gain)));
         }
         Ok(())
     }
@@ -416,7 +464,7 @@ impl Tts {
     ) -> Result<Vec<Segment>> {
         let (out, events) = channel();
         let jobs = |new: &[Line]| -> Vec<ChunkJob> {
-            let job = |(c, v): &Line| ChunkJob { phonemes: c.phonemes.clone(), voice: v.voice.clone() };
+            let job = |(c, v, _): &Line| ChunkJob { phonemes: c.phonemes.clone(), voice: v.voice.clone() };
             new.iter().map(job).collect()
         };
         let id = self.jobs.fetch_add(1, Ordering::Relaxed);
@@ -461,6 +509,8 @@ impl Tts {
                     Some(tone) => tone.push(&samples, last),
                     None => samples,
                 };
+                let gain = script.chunks[current].2;
+                let samples: Vec<f32> = samples.into_iter().map(|x| x * gain).collect();
                 joiner.rest(script.chunks[current].0.rest.0);
                 let mut audio = joiner.push(&samples);
                 if last {

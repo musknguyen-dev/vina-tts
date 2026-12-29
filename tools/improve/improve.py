@@ -136,7 +136,13 @@ def main():
         from huggingface_hub import hf_hub_download
         first = Path(hf_hub_download(REPO, FILE, revision=REVISION))
     out = subprocess.run([a.vina, "voices"], stdout=subprocess.PIPE, encoding="utf-8", **QUIET).stdout
-    voices = [l.split("  ")[0].strip() for l in out.splitlines() if l.strip() and "của bạn" not in l]
+    listed = [l for l in out.splitlines() if l.strip() and "của bạn" not in l]
+    voices = [l.split("  ")[0].strip() for l in listed]
+    # The recogniser takes the tones of central Vietnam for others (bước for
+    # bược): one word in seven, against one in a hundred elsewhere. To please it
+    # these voices would have to lose their accent, so they sit the exam only.
+    central = {l.split("  ")[0].strip() for l in listed if "miền Trung" in l}
+    learners = [v for v in voices if v not in central]
     practice, exam = lines_of(HERE / "practice.txt"), lines_of(HERE / "exam.txt")
     known = set(exam)
 
@@ -155,9 +161,9 @@ def main():
         print(f"round {number}", flush=True)
 
         # What somebody found wrong comes first, the rest at random.
-        tasks = [m for m in lines_of(home / "mistakes.tsv") if m.split("\t")[-1] not in known][-a.sentences // 2 :]
+        tasks = [m for m in lines_of(home / "mistakes.tsv") if m.split("\t")[-1] not in known and m.split("\t")[0] not in central][-a.sentences // 2 :]
         while len(tasks) < a.sentences:
-            tasks += [f"{dice.choice(voices)}\t{t}" for t in dice.sample(practice, len(practice))]
+            tasks += [f"{dice.choice(learners)}\t{t}" for t in dice.sample(practice, len(practice))]
         (work / "practice.tsv").write_text("\n".join(tasks[: a.sentences]) + "\n", encoding="utf-8")
         test = [f"{voices[(i * 3 + r * 8) % len(voices)]}\t{t}" for r in range(2) for i, t in enumerate(exam)]
         (work / "exam.tsv").write_text("\n".join(test) + "\n", encoding="utf-8")

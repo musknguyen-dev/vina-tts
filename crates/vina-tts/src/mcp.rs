@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
-use vina_engine::linear::Precision;
 use vina_tts::{audio, model, podcast, srt, voices, Denoise, Error, Library, Options, Result, Speech, Tts, Words};
 
 const MODERN: &str = "2026-07-28";
@@ -22,7 +21,8 @@ const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05
 const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
 const INSTRUCTIONS: &str = "Reads Vietnamese text aloud on this computer, offline. Call list_voices to choose a \
     voice. Numbers, dates and abbreviations are read correctly as they are, so do not spell them out. [nghỉ 1s] in \
-    the text is a pause. In a script, a line that starts with @Voice name: is read by that voice.";
+    the text is a pause; [vui], [buồn], [giận], [ngạc nhiên] and [dịu dàng] make what follows in the line happy, sad, \
+    angry, surprised or gentle. In a script, a line that starts with @Voice name: is read by that voice.";
 const BAD_REQUEST: i64 = -32600;
 const NO_METHOD: i64 = -32601;
 const BAD_PARAMS: i64 = -32602;
@@ -173,7 +173,7 @@ impl Server {
         }
         let (home, state) = (self.home.clone(), self.download.clone());
         std::thread::spawn(move || {
-            let done = model::pull(&home, Precision::I8, &mut |name, have, size| {
+            let done = model::pull(&home, None, &mut |name, have, size| {
                 let at = match size {
                     0 => "converting".into(),
                     _ => format!("{name} {}%", have * 100 / size),
@@ -246,8 +246,7 @@ impl Server {
     }
 }
 
-const WAIT: &str =
-    "The speech model (about 410 MB) is being downloaded, once. Tell the user, and try again in a minute.";
+const WAIT: &str = "The speech model (130 MB) is being downloaded, once. Tell the user, and try again in a minute.";
 
 type Answer = std::result::Result<Value, (i64, String, Option<Value>)>;
 

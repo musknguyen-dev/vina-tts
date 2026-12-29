@@ -15,7 +15,7 @@ const HELP: &str = "\
 vina-tts - Vietnamese text-to-speech, offline, in pure Rust
 
 USAGE
-  vina-tts pull                          download the model (about 410 MB, once)
+  vina-tts pull                          download the model (130 MB), or bring it up to date
   vina-tts speak \"Xin chao\" -o out.wav   read text aloud into a file
   vina-tts speak -f story.txt -o out.wav
   vina-tts podcast -f talk.txt -o a.mp3  let the people of a script talk
@@ -30,11 +30,13 @@ USAGE
   vina-tts teach WORD \"read as\"         how to read a word or a symbol
   vina-tts words                         list the words that were taught
   vina-tts forget WORD                   forget one of them
+  vina-tts shrink FOLDER                 a copy of the model of less than half the size
   vina-tts bench                         measure the speed of this computer
 
 SPEECH OPTIONS
   -o, --output FILE      .wav; .mp3 .opus .aac .flac need ffmpeg; - for stdout
   -v, --voice NAME       voice to use (default: Hải Đăng)
+      --mood NAME        vui, buồn, giận, ngạc nhiên or dịu dàng
   -s, --speed N          0.5 to 2.5, same pitch (default: 1)
       --srt FILE         also write subtitles (.srt or .vtt)
       --lufs N           loudness, e.g. -14 for video platforms (default: -16)
@@ -53,11 +55,13 @@ SERVER OPTIONS
 
 GENERAL
       --threads N        default: chosen for this computer
-      --precision P      for pull: i8 (default, fast) or f32 (reference)
+      --precision P      for pull: the official model in i4, i8 or f32 instead of vina-tts-micro (410 MB)
       --no-denoise       for clone: do not clean a noisy recording
 
 In a script, a line that starts with @Name: is read by that voice.
 [nghỉ 1.5s] is a pause.
+[vui], [buồn], [giận], [ngạc nhiên], [dịu dàng] set the mood up to the next
+mark or the end of the line; [bình thường] ends it.
 The model and your voices are kept in ~/.vina-tts, or in $VINA_HOME.
 ";
 
@@ -97,7 +101,7 @@ fn parse() -> std::result::Result<Option<(String, Args)>, lexopt::Error> {
         match arg {
             Short('h') | Long("help") => return Ok(None),
             Short('V') | Long("version") => {
-                println!("vina-tts {}", env!("CARGO_PKG_VERSION"));
+                println!("vina-tts {} (vina-tts-micro)", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
             }
             Value(v) if command.is_none() => command = Some(v.string()?),
@@ -105,6 +109,7 @@ fn parse() -> std::result::Result<Option<(String, Args)>, lexopt::Error> {
             Short('f') | Long("file") => a.file = Some(p.value()?.into()),
             Short('o') | Long("output") => a.output = Some(p.value()?.into()),
             Short('v') | Long("voice") => a.options.voice = p.value()?.string()?,
+            Long("mood") => a.options.mood = Some(p.value()?.string()?),
             Short('s') | Long("speed") => a.options.speed = p.value()?.parse()?,
             Long("srt") => a.subtitles = Some(p.value()?.into()),
             Long("lufs") => a.options.loudness = Some(p.value()?.parse()?),
@@ -120,10 +125,9 @@ fn parse() -> std::result::Result<Option<(String, Args)>, lexopt::Error> {
             Long("takes") => a.takes = p.value()?.parse()?,
             Long("threads") => a.threads = p.value()?.parse()?,
             Long("precision") => {
-                a.precision = Some(match p.value()?.string()?.as_str() {
-                    "i8" => Precision::I8,
-                    "f32" => Precision::F32,
-                    _ => return Err("--precision is i8 or f32".into()),
+                a.precision = Some(match Precision::from_name(&p.value()?.string()?) {
+                    Some(p) => p,
+                    None => return Err("--precision is i4, i8 or f32".into()),
                 })
             }
             Long("no-reactions") => a.no_reactions = true,
@@ -153,11 +157,11 @@ fn run(command: &str, a: Args) -> Result<()> {
     let home = vina_tts::home();
     let open = || Tts::with_threads(&home, a.threads);
     match command {
-        "pull" if a.precision.is_none() && model::is_ready(&home) => {
+        "pull" if a.precision.is_none() && model::is_ready(&home) && !model::is_outdated(&home) => {
             eprintln!("The model is already in {}", home.display());
             Ok(())
         }
-        "pull" => pull(&home, a.precision.unwrap_or(Precision::I8), true),
+        "pull" => pull(&home, a.precision, true),
         "speak" | "say" => {
             let text = text(&a)?;
             let output = a.output.clone().unwrap_or_else(|| "speech.wav".into());
@@ -222,6 +226,7 @@ fn run(command: &str, a: Args) -> Result<()> {
                 &find,
                 a.takes.max(1),
                 a.options.seed,
+                &a.options.sampling,
                 Path::new(out),
             )?;
             println!("{n} takes in {:.0} s", start.elapsed().as_secs_f32());
@@ -229,7 +234,11 @@ fn run(command: &str, a: Args) -> Result<()> {
         }
         "pack" => {
             let [weights, out] = &a.words[..] else { return fail("usage: vina-tts pack WEIGHTS.safetensors NEW.vina") };
-            Ok(model::renew(&home.join(model::SPEECH_FILE), Path::new(weights), weights, Path::new(out))?)
+            Ok(model::renew(&home.join(model::SPEECH_FILE), Path::new(weights), weights, a.precision, Path::new(out))?)
+        }
+        "shrink" => {
+            let [to] = &a.words[..] else { return fail("usage: vina-tts shrink FOLDER") };
+            Ok(model::shrink(&home, Path::new(to))?)
         }
         "clone" => {
             let [name, input] = &a.words[..] else { return fail("usage: vina-tts clone NAME recording.wav") };
@@ -284,6 +293,7 @@ fn run(command: &str, a: Args) -> Result<()> {
         "preview" => {
             let frontend = vina_tts::Frontend::new();
             let script = Words::open(&home).replace(&text(&a)?);
+            let script = vina_tts::moods::without_marks(&script);
             for c in frontend.chunks(&script, &a.options.frontend).map_err(Error)? {
                 println!("{}\n  {}\n  {}", c.source, c.text, c.phonemes);
             }
@@ -443,15 +453,15 @@ fn ensure(home: &Path) -> Result<()> {
     if model::is_ready(home) {
         Ok(())
     } else {
-        pull(home, Precision::I8, false)
+        pull(home, None, false)
     }
 }
 
-fn pull(home: &Path, precision: Precision, asked: bool) -> Result<()> {
+fn pull(home: &Path, precision: Option<Precision>, asked: bool) -> Result<()> {
     if asked {
         eprintln!("Downloading to {}", home.display());
     } else {
-        eprintln!("First use: downloading the model (about 410 MB) to {}", home.display());
+        eprintln!("First use: downloading the model (130 MB) to {}", home.display());
     }
     let live = std::io::stderr().is_terminal();
     let mut shown = String::new();
@@ -465,7 +475,7 @@ fn pull(home: &Path, precision: Precision, asked: bool) -> Result<()> {
             shown = line;
         }
     })?;
-    eprintln!("\nReady.");
+    eprintln!("\nReady. A vina-tts that is running uses it after a restart.");
     Ok(())
 }
 

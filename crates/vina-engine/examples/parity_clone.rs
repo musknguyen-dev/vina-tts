@@ -20,7 +20,7 @@ fn main() {
         speaker: std::fs::read(m.join("vieneu/speaker_encoder.onnx")).unwrap(),
         denoiser: std::fs::read(m.join("vieneu/denoiser.onnx")).unwrap(),
     };
-    let e = Enroller::load(&mut s, Some(graphs)).unwrap();
+    let e = Enroller::load(&mut s, Some(graphs), false).unwrap();
     let x = floats(&g.join("clone_in.f32"));
     let t = Instant::now();
     println!(

@@ -4,7 +4,9 @@
 
 - [Installing](#installing)
 - [Command line](#command-line)
-- [Pauses and words](#pauses-and-words)
+- [Pauses](#pauses)
+- [Moods](#moods)
+- [Words](#words)
 - [Podcasts](#podcasts)
 - [Cloning a voice](#cloning-a-voice)
 - [Getting better](#getting-better)
@@ -31,7 +33,7 @@ Options: `--no-start` does not open it afterwards, `--no-model` leaves the model
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1))) -Uninstall
 ```
 
-Run the installer again to update. Removing the program keeps the model and your voices in `~/.vina-tts`.
+Run the installer again to update the program and the model (`vina-tts pull` updates only the model). A model you trained yourself is not replaced. Removing the program keeps the model and your voices in `~/.vina-tts`.
 
 From a phone in the same network: run `vina-tts serve --host 0.0.0.0 --api-key secret` and open `http://ADDRESS-OF-THE-COMPUTER:8088`. Browsers allow the microphone over HTTPS only, so recording does not work this way.
 
@@ -44,14 +46,32 @@ vina-tts srt film.srt -o dub.wav                        # dub from subtitles
 vina-tts clone "My voice" recording.wav                 # learn a voice
 vina-tts blend "New voice" "Trúc Ly:60" "Ngọc Huyền:40" # blend voices
 vina-tts preview "Giá 1.250.000đ"                       # see how it will be read
+vina-tts shrink small-model                             # copy the model at less than half the size
 vina-tts --help
 ```
 
+To use the smaller model, set `VINA_HOME` to that folder. Copy your own voices (the folder `voices`) there to keep them.
+
 MP3, Opus, AAC and FLAC output need `ffmpeg`; WAV does not. A line that starts with `@Voice name:` is read by that voice.
 
-## Pauses and words
+## Pauses
 
 `[pause 1.5s]` (also `[nghỉ 1.5s]` or `[ngắt 500ms]`) is a silence of up to 10 seconds; `[pause]` alone is half a second.
+
+## Moods
+
+A mood in square brackets goes in front of a sentence. It lasts until the next one or the end of the line.
+
+```text
+[happy] Mẹ ơi, con đỗ rồi! [surprised] Con nói thật không đấy?
+[sad] Giá mà bố còn sống. [neutral] Hai mẹ con ngồi lặng một lúc.
+```
+
+There are `[happy]`, `[sad]`, `[angry]`, `[surprised]` and `[gentle]` (or `[vui]`, `[buồn]`, `[giận]`, `[ngạc nhiên]`, `[dịu dàng]`); `[neutral]` returns to the usual voice. For a whole text use `--mood happy`, or `"mood": "happy"` in the API. On the page, choose one under **Mood**.
+
+A mood colours whole sentences, not single words, and the voice sounds slightly different from usual.
+
+## Words
 
 Names, abbreviations and symbols that should be read differently are taught once:
 

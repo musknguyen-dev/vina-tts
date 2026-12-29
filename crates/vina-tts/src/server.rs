@@ -230,7 +230,7 @@ fn format(v: &Value) -> Result<&str> {
 
 /// The text and options of a request, in the terms of the OpenAI API plus
 /// `seed`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `pause`,
-/// `loudness`, `math`, `podcast` and `reactions`.
+/// `loudness`, `math`, `podcast`, `reactions` and `mood`.
 fn request(v: &Value) -> std::result::Result<(String, Options), Refusal> {
     let text = v["input"].as_str().ok_or(Refusal(400, "\"input\" must be a string".into()))?;
     if text.len() > MAX_TEXT {
@@ -242,6 +242,7 @@ fn request(v: &Value) -> std::result::Result<(String, Options), Refusal> {
         Value::Object(m) => o.voice = m.get("id").and_then(Value::as_str).unwrap_or_default().into(),
         _ => {}
     }
+    o.mood = v["mood"].as_str().map(String::from);
     let number = |name: &str, to: &mut f32| {
         if let Some(n) = v[name].as_f64() {
             *to = n as f32;

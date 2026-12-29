@@ -42,12 +42,10 @@ fn stage(s: &mut Store, side: &str, shape: Shape, precision: Precision) -> Resul
     let (module, layers, inputs, outputs, rate, window) = shape;
     let p = format!("codec.{side}.{module}");
     let plain = |name: String, len: usize| move |r: &Raw| r.get(&name, len);
-    let input = s.linear(
-        &format!("{p}.in"),
-        (HIDDEN, inputs),
-        precision,
-        plain(format!("{p}.input_proj.weight"), HIDDEN * inputs),
-    )?;
+    // The matrices at both ends are small, and errors there are heard at once.
+    let ends = if precision == Precision::I8 { Precision::F16 } else { precision };
+    let input =
+        s.linear(&format!("{p}.in"), (HIDDEN, inputs), ends, plain(format!("{p}.input_proj.weight"), HIDDEN * inputs))?;
     let mut stack = Vec::new();
     for i in 0..layers {
         let l = format!("{p}.transformer.layers.{i}");
@@ -103,7 +101,7 @@ fn stage(s: &mut Store, side: &str, shape: Shape, precision: Precision) -> Resul
     let output = s.linear(
         &format!("{p}.out"),
         (outputs, HIDDEN),
-        precision,
+        ends,
         plain(format!("{p}.output_proj.weight"), outputs * HIDDEN),
     )?;
     let stack = Stack {
