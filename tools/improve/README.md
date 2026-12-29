@@ -65,10 +65,13 @@ python tools/improve/compress.py MODEL.safetensors takes small.safetensors
 vina-tts pack small.safetensors speech.vina --precision i4
 ```
 
-Rounding with care matters. On average a code's chances are off by 0.20 (KL a
-frame) this way, by 0.41 with plain rounding, which is what `vina-tts shrink`
-does because it has no takes to look at. The acoustic decoder stays in 8 bits: it
-is small and did not stand 4 (0.47 more). 3 bits were too few for the largest layers (1.2).
+The table of codes is kept once, in 4 bits: the heads are the same numbers. That
+makes the file 96 MB instead of 201. What the network says is then off by 0.34
+(KL a frame) with this rounding and by 0.51 with the plain one that
+`vina-tts shrink` does, but in the exam (1,250 takes) the two were alike: 11.2%
+and 11.0% of the words misheard, 10.9% with a second table in 8 bits. The acoustic
+decoder stays in 8 bits: it is small and did not stand 4 (0.47 more). 3 bits were
+too few for the largest layers (1.2).
 
 What it cannot do: teach what the model never gets right by chance, or how a
 new voice sounds. That takes recordings. The recogniser is not a

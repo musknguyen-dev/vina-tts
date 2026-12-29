@@ -236,6 +236,24 @@ impl Linear {
         w
     }
 
+    /// `y +=` the weights of one output, for 4-bit weights.
+    pub fn add_row(&self, y: &mut [f32], output: usize) {
+        assert!(self.precision == Precision::I4 && output < self.outputs && y.len() == self.inputs);
+        let panel = &self.data.as_slice::<u8>()[output / NR * panel_bytes(self.precision, self.inputs)..];
+        let (o, shift) = (output % 8, output % NR / 8 * 4);
+        for (y, block) in y.chunks_mut(SMALL).zip(panel.chunks_exact(SMALL_BYTES)) {
+            let at = output % NR * 2;
+            let scale = from_bf16(u16::from_le_bytes([block[at], block[at + 1]]));
+            let mut w = [0u8; SMALL];
+            for (w, b) in w.chunks_exact_mut(4).zip(block[SMALL_HEAD..].chunks_exact(32)) {
+                w.copy_from_slice(&b[o * 4..][..4]);
+            }
+            for (y, w) in y.iter_mut().zip(w) {
+                *y += scale * ((w >> shift & 15) as f32 - 8.0);
+            }
+        }
+    }
+
     pub fn packed(&self) -> &[u8] {
         self.data.as_slice()
     }
@@ -1278,6 +1296,18 @@ mod tests {
                 let s = small_scale(&w);
                 assert!(w.iter().all(|v| small_value(*v, s) as f32 * s == *v), "{scale} {most}");
             }
+        }
+    }
+
+    #[test]
+    fn single_rows() {
+        let (outputs, inputs) = (40, 96);
+        let w: Vec<f32> = (0..outputs * inputs).map(|i| ((i * 37 % 101) as f32 - 50.0) / 70.0).collect();
+        let l = Linear::new(&w, outputs, inputs, Precision::I4);
+        for (o, row) in l.unpack().chunks(inputs).enumerate() {
+            let mut y = vec![1.0; inputs];
+            l.add_row(&mut y, o);
+            assert!(y.iter().zip(row).all(|(y, w)| *y == 1.0 + w), "{o}");
         }
     }
 }

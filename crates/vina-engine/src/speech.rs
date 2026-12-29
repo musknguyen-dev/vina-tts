@@ -32,7 +32,9 @@ pub struct Voice {
 
 pub struct SpeechModel {
     text: Rows,
-    audio: Rows,
+    /// The table of codes; with 4 bits the heads, which are the same numbers,
+    /// serve as that as well.
+    audio: Option<Rows>,
     slots: Vec<f32>,
     speaker_w: Vec<f32>,
     speaker_b: Vec<f32>,
@@ -72,13 +74,17 @@ impl SpeechModel {
         let text = s.rows("tts.text", (TEXT_VOCAB, HIDDEN), small, |r| {
             r.get("tts.text_embeddings.weight", TEXT_VOCAB * HIDDEN)
         })?;
-        let audio = s.rows("tts.audio", (CODEBOOKS * CODEBOOK_SIZE, HIDDEN), small, |r| {
-            let mut out = Vec::new();
-            for i in 0..CODEBOOKS {
-                out.extend(r.get(&audio_weight(i), CODEBOOK_SIZE * HIDDEN)?);
-            }
-            Ok(out)
-        })?;
+        let audio = if small {
+            None
+        } else {
+            Some(s.rows("tts.audio", (CODEBOOKS * CODEBOOK_SIZE, HIDDEN), false, |r| {
+                let mut out = Vec::new();
+                for i in 0..CODEBOOKS {
+                    out.extend(r.get(&audio_weight(i), CODEBOOK_SIZE * HIDDEN)?);
+                }
+                Ok(out)
+            })?)
+        };
 
         let mut layers = Vec::new();
         for i in 0..12 {
@@ -158,10 +164,7 @@ impl SpeechModel {
         let heads = (0..CODEBOOKS)
             .map(|i| {
                 s.linear(&format!("tts.heads.{i}"), (CODEBOOK_SIZE, HIDDEN), p, |r| {
-                    // The same numbers as the table of codes, unless they were
-                    // rounded on their own.
-                    let own = r.get(&format!("tts.heads.{i}.weight"), CODEBOOK_SIZE * HIDDEN);
-                    own.or_else(|_| r.get(&audio_weight(i), CODEBOOK_SIZE * HIDDEN))
+                    r.get(&audio_weight(i), CODEBOOK_SIZE * HIDDEN)
                 })
             })
             .collect::<Result<_>>()?;
@@ -191,7 +194,11 @@ impl SpeechModel {
     }
 
     fn add_code(&self, y: &mut [f32], book: usize, code: u16) {
-        self.audio.add(y, book * CODEBOOK_SIZE + code as usize % CODEBOOK_SIZE);
+        let code = code as usize % CODEBOOK_SIZE;
+        match &self.audio {
+            Some(table) => table.add(y, book * CODEBOOK_SIZE + code),
+            None => self.heads[book].add_row(y, code),
+        }
     }
 
     /// Embed one row of the prompt or of the generated speech.
