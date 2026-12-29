@@ -44,8 +44,11 @@ vina-tts srt phim.srt -o long-tieng.wav                 # lồng tiếng theo ph
 vina-tts clone "Giọng tôi" ghi-am.wav                   # học một giọng
 vina-tts blend "Giọng mới" "Trúc Ly:60" "Ngọc Huyền:40" # pha giọng
 vina-tts preview "Giá 1.250.000đ"                       # xem sẽ đọc thế nào
+vina-tts shrink mo-hinh-nho                             # chép mô hình ra bản nhỏ hơn một nửa
 vina-tts --help
 ```
+
+Dùng bản nhỏ: đặt biến môi trường `VINA_HOME` là thư mục vừa tạo. Giọng của bạn (thư mục `voices`) cần chép sang nếu muốn dùng tiếp.
 
 Xuất MP3, Opus, AAC, FLAC cần có `ffmpeg`. WAV thì không.
 

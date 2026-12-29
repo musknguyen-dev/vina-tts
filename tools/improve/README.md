@@ -35,6 +35,24 @@ are slower than usual are no longer learnt from since.
 To have a round every night, let the scheduler of your computer run
 `improve.py --log FILE`; `--check` says whether everything needed is there.
 
+Voices of central Vietnam sit the exam but do not practise. Whisper hears their
+tones as others (bước as bược, cũ as cụ): 13 to 17% of the words, against about
+1% for voices of the north and south. Practice to please it would cost them their
+accent, and their share of misheard words says little about the model.
+
+## Fewer bits
+
+```sh
+vina-tts practice LINES.tsv takes              # 75 takes or more
+python tools/improve/compress.py MODEL.safetensors takes small.safetensors
+vina-tts pack small.safetensors speech.vina --precision i4
+```
+
+Rounding with care matters. On average a code's chances are off by 0.20 (KL a
+frame) this way, by 0.41 with plain rounding, which is what `vina-tts shrink`
+does because it has no takes to look at. The acoustic decoder stays in 8 bits: it
+is small and did not stand 4 (0.47 more). 3 bits were too few for the largest layers (1.2).
+
 What it cannot do: teach what the model never gets right by chance, or how a
 new voice sounds. That takes recordings. The recogniser is not a
 person either; listen to a version before you publish it.

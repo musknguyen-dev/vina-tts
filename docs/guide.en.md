@@ -44,8 +44,11 @@ vina-tts srt film.srt -o dub.wav                        # dub from subtitles
 vina-tts clone "My voice" recording.wav                 # learn a voice
 vina-tts blend "New voice" "Trúc Ly:60" "Ngọc Huyền:40" # blend voices
 vina-tts preview "Giá 1.250.000đ"                       # see how it will be read
+vina-tts shrink small-model                             # copy the model at less than half the size
 vina-tts --help
 ```
+
+To use the smaller model, set `VINA_HOME` to that folder. Copy your own voices (the folder `voices`) there to keep them.
 
 MP3, Opus, AAC and FLAC output need `ffmpeg`; WAV does not. A line that starts with `@Voice name:` is read by that voice.
 

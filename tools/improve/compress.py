@@ -5,10 +5,12 @@
 
 The folders are made by `vina-tts practice`: 4-bit weights are rounded with
 regard to what the network really hears (GPTQ, Frantar et al. 2022), 32 at a
-time to a scale of their own. Then the few numbers that stay exact (norms,
-positions, the acoustic decoder) learn to make up for the rounding: the small
-network should give every code the same chance as the exact one. That takes a
-few thousand takes; with less than a hundred it does more harm than good.
+time to a scale of their own. 75 takes are enough for that.
+
+With --steps, the few numbers that stay exact (norms, positions, the acoustic
+decoder) then learn to make up for the rounding. It gains little (0.166 to
+0.153 off a frame after 200 steps on 4,100 takes), and with less than a hundred
+takes it does harm.
 """
 import argparse, json, math, random, time
 import torch
@@ -183,7 +185,7 @@ def make_up(exact, tensors, takes, voices, steps, rate, device):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("model"); p.add_argument("takes", nargs="+"); p.add_argument("out")
-    p.add_argument("--steps", type=int, default=300, help="of making up; 0 leaves it out")
+    p.add_argument("--steps", type=int, default=0, help="of making up for the rounding")
     p.add_argument("--rate", type=float, default=2e-4)
     p.add_argument("--look", type=int, default=150, help="takes to look at while rounding")
     a = p.parse_args()

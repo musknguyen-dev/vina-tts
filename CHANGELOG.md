@@ -7,6 +7,14 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Faster, with the same sound to the last sample: long texts about 1.8 times, single
   sentences about 1.2 times, on an Intel Core i5-14400. Eight people can listen at
   once without gaps where there were some before. Long texts take a little more memory.
+- `vina-tts shrink FOLDER` makes a copy of the model of less than half the size: the
+  network that speaks in 4 bits, the files for learning voices in 8 bits. Single
+  sentences are faster with it too. `pull` still gives 8 bits.
+- A first sound comes sooner: after three frames instead of five, and the prompts of
+  others wait while somebody has heard nothing yet.
+- `tools/improve/compress.py` rounds weights to 4 bits with regard to what the network
+  hears. `practice` takes `--temperature`. Voices of central Vietnam are no longer
+  practised: the recogniser takes their accent for mistakes.
 - `web`: a public trial with a check against robots and limits for every day.
 
 ## 0.1.0 (2026-12-28)
