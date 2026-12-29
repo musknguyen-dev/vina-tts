@@ -17,6 +17,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - `tools/improve/compress.py` rounds weights to 4 bits with regard to what the network
   hears. `practice` takes `--temperature`. Voices of central Vietnam are no longer
   practised: the recogniser takes their accent for mistakes.
+- Numbers: "1,000 người", "20,000" and "1000000 đồng" are read as amounts, not as
+  "một", "hai mươi" or digit by digit; "0,125 m" and "0.125 m" as fractions, not as 125.
 - `web`: a public trial with a check against robots and limits for every day.
 
 ## 0.1.0 (2026-12-28)

@@ -74,7 +74,7 @@ use crate::lang::vi::resources::{COMBINED_EXCEPTIONS, MEASUREMENT_KEY_VI};
 use crate::lang::vi::technical::{normalize_emails, normalize_technical, RE_EMAIL, RE_TECHNICAL};
 use crate::lang::vi::units::{
     expand_compound_units, expand_height_weight, expand_power_of_ten, expand_scientific_notation,
-    expand_units_and_currency, fix_english_style_numbers,
+    expand_units_and_currency, fix_english_style_numbers, is_amount,
 };
 use once_cell::sync::Lazy;
 use regex::{Captures, Regex};
@@ -516,7 +516,7 @@ static RE_CHEM_DIGIT_PREFIX: Lazy<FRegex> =
 // Spaced minus between two single lowercase variables ("x - a", "u - v").
 static RE_MINUS_SINGLE_VARS: Lazy<Regex> = Lazy::new(|| Regex::new(r"\b([a-z])\s+[-–—]\s+([a-z])\b").unwrap());
 static RE_FLOAT_WITH_COMMA: Lazy<FRegex> = Lazy::new(|| FRegex::new(r"(?<![\d.])(\d+(?:\.\d{3})*),(\d+)(%)?").unwrap());
-static RE_STRIP_DOT_SEP: Lazy<FRegex> = Lazy::new(|| FRegex::new(r"(?<![\d.])\d+(?:\.\d{3})+(?![\d.])").unwrap());
+static RE_STRIP_DOT_SEP: Lazy<FRegex> = Lazy::new(|| FRegex::new(r"(?<![\d.])[1-9]\d*(?:\.\d{3})+(?![\d.])").unwrap());
 static RE_LONG_NUM: Lazy<FRegex> =
     Lazy::new(|| FRegex::new(r"(?<!\d)(?<!\d[,.])([-–—]?)(\d{7,})(?!\d)(?![.,]\d)").unwrap());
 static RE_CAMEL_CASE: Lazy<FRegex> =
@@ -1041,7 +1041,13 @@ fn stage_units(text: &str, ctx: Ctx) -> String {
     out = RE_LONG_NUM
         .replace_all(&out, |caps: &FCaps| {
             let sign = if caps.get(1).unwrap().as_str().is_empty() { "" } else { "âm " };
-            format!(" {}{} ", sign, crate::lang::vi::num2vi::n2w_single(caps.get(2).unwrap().as_str()))
+            let (all, digits) = (caps.get(0).unwrap(), caps.get(2).unwrap().as_str());
+            let read = if is_amount(digits, &out[..all.start()], &out[all.end()..]) {
+                crate::lang::vi::num2vi::n2w(digits)
+            } else {
+                crate::lang::vi::num2vi::n2w_single(digits)
+            };
+            format!(" {sign}{read} ")
         })
         .to_string();
     fix_english_style_numbers(&out)
