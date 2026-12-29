@@ -14,21 +14,11 @@ Nghe thử: [cảm xúc](docs/samples/cam-xuc.mp3) (micro) · [kể chuyện](do
 
 Mô hình chuẩn từ phiên bản 0.2.0: nhỏ hơn một nửa, nhanh hơn và đọc có cảm xúc.
 
-| | Bản 0.1.0 | **vina-tts-micro** |
-|---|---|---|
-| Tải về | 410 MB | **130 MB** |
-| Mô hình đọc | 201 MB | **96 MB** |
-| Mô hình tạo giọng | 115 MB | **34 MB** |
-| Bộ nhớ cao nhất | 449 MB | **348 MB** |
-| Đọc 54 giây tiếng nói | 2,5 giây | **2,1 giây** |
-| Đọc một câu | nhanh gấp 8,6 lần lời nói | **nhanh gấp 13,7 lần** |
-| Cảm xúc | chưa có | **5 sắc thái** |
-
 ```text
 [vui] Mẹ ơi, con đỗ rồi! [ngạc nhiên] Con nói thật không đấy? [bình thường] Mẹ ngồi xuống.
 ```
 
-- **Nhỏ mà vẫn rõ:** trong bài thi 25 giọng, 10,7% từ nghe sai, so với 15,4% của mô hình gốc nén cùng cỡ.
+- **Nhỏ mà rõ hơn:** mô hình đọc còn 96 MB thay cho 201 MB, tải về 130 MB thay cho 410 MB, mà số từ nghe sai giảm từ 13,3% xuống 9,8%.
 - **Đọc đúng số lớn** viết kiểu 1,000 hay 1000000 đồng.
 - **Đang dùng bản cũ?** Chạy lại lệnh cài, hoặc `vina-tts pull` nếu chỉ cần mô hình. Mô hình bạn tự luyện được giữ nguyên.
 
@@ -36,21 +26,22 @@ Micro được làm từ trọng số VieNeu v3 Turbo, luyện thêm rồi nén 
 
 ## So sánh với VieNeu-TTS
 
-| | **vina-tts** | VieNeu v3 Turbo | VieNeu v4 |
+| | **vina-tts-micro** | vina-tts 0.1.0 | VieNeu v3 Turbo |
 |---|---|---|---|
-| Đọc 54 giây tiếng nói | **2,1 giây** | 27,7 giây | chưa đo |
-| Bộ nhớ cao nhất | **348 MB** | 972 MB | không dùng máy bạn |
-| Mở mô hình | **0,01 giây** | 5,7 giây | không cần |
-| Số từ nghe sai | 7,7% | 6,7% | chưa đo |
-| Cảm xúc trong văn bản | 5 sắc thái cho cả câu | **3 âm thanh** | **5 âm thanh** |
-| Giọng có sẵn | 25 | 25 | **hơn 700** |
-| Tạo giọng từ bản ghi âm | có | có | có, trên web của họ |
-| Cài đặt | một tệp 19 MB và mô hình | Python, các gói và mô hình | không cần |
-| Văn bản của bạn | ở lại trên máy | ở lại trên máy | gửi tới máy chủ của họ |
-| Chi phí | miễn phí | miễn phí | miễn phí 3.000 ký tự mỗi ngày, sau đó trả phí |
-| Mã nguồn | mở | mở | đóng |
+| Đọc 54 giây tiếng nói | **2,1 giây** | 2,5 giây | 27,7 giây |
+| Bộ nhớ cao nhất | **348 MB** | 449 MB | 972 MB |
+| Mở mô hình | **0,01 giây** | **0,01 giây** | 5,7 giây |
+| Số từ nghe sai | **9,8%** | 13,3% | 14,4% |
+| Mô hình đọc | **96 MB** | 201 MB | chưa đo |
+| Cảm xúc trong văn bản | **5 sắc thái cho cả câu** | chưa có | 3 âm thanh |
+| Giọng có sẵn | 25 | 25 | 25 |
+| Tạo giọng từ bản ghi âm | có | có | có |
+| Cài đặt | một tệp 17 MB và mô hình | một tệp 17 MB và mô hình | Python, các gói và mô hình |
+| Văn bản của bạn | ở lại trên máy | ở lại trên máy | ở lại trên máy |
+| Chi phí | miễn phí | miễn phí | miễn phí |
+| Mã nguồn | mở | mở | mở |
 
-Đo với vina-tts-micro trên Intel Core i5-14400; riêng số từ nghe sai đo với bản 0.1.0.
+Đo trên Intel Core i5-14400, VieNeu dùng bản int8. Số từ nghe sai: cả ba cùng đọc 100 câu chưa từng dùng để luyện, với 25 giọng, mỗi câu 3 lần, rồi Whisper large-v2 nghe lại. Micro được luyện với một máy nghe cùng họ, nên với tai người chênh lệch có thể nhỏ hơn.
 
 ## Bắt đầu
 

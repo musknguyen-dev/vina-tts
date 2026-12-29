@@ -14,21 +14,11 @@ Listen (Vietnamese): [moods](docs/samples/cam-xuc.mp3) (micro) · [a story](docs
 
 The standard model since version 0.2.0: less than half the size, faster, and with moods.
 
-| | 0.1.0 | **vina-tts-micro** |
-|---|---|---|
-| Download | 410 MB | **130 MB** |
-| Model that speaks | 201 MB | **96 MB** |
-| Model that learns voices | 115 MB | **34 MB** |
-| Peak memory | 449 MB | **348 MB** |
-| Making 54 s of speech | 2.5 s | **2.1 s** |
-| A single sentence | 8.6 times faster than speech | **13.7 times faster** |
-| Moods | none | **5** |
-
 ```text
 [happy] Mẹ ơi, con đỗ rồi! [surprised] Con nói thật không đấy? [neutral] Mẹ ngồi xuống.
 ```
 
-- **Small and still clear:** in an exam with 25 voices, 10.7% of the words were misheard, against 15.4% for the original model at the same size.
+- **Smaller and clearer:** the model that speaks takes 96 MB instead of 201, the download 130 MB instead of 410, and the words misheard fall from 13.3% to 9.8%.
 - **Large amounts** such as 1,000 or 1000000 are read correctly.
 - **Have an older version?** Run the installer again, or `vina-tts pull` for the model alone. A model you trained yourself is kept.
 
@@ -36,21 +26,22 @@ Micro is made from the weights of VieNeu v3 Turbo, trained further and rounded t
 
 ## Compared with VieNeu-TTS
 
-| | **vina-tts** | VieNeu v3 Turbo | VieNeu v4 |
+| | **vina-tts-micro** | vina-tts 0.1.0 | VieNeu v3 Turbo |
 |---|---|---|---|
-| Making 54 s of speech | **2.1 s** | 27.7 s | not measured |
-| Peak memory | **348 MB** | 972 MB | not on your computer |
-| Opening the model | **0.01 s** | 5.7 s | not needed |
-| Words misheard | 7.7% | 6.7% | not measured |
-| Feelings in the text | 5 moods for whole sentences | **3 sounds** | **5 sounds** |
-| Built-in voices | 25 | 25 | **over 700** |
-| Voice from a recording | yes | yes | yes, on their website |
-| Setup | one 19 MB program and the model | Python, packages and the model | none |
-| Your text | stays on your computer | stays on your computer | is sent to their servers |
-| Cost | free | free | 3,000 characters a day free, then paid |
-| Source code | open | open | closed |
+| Making 54 s of speech | **2.1 s** | 2.5 s | 27.7 s |
+| Peak memory | **348 MB** | 449 MB | 972 MB |
+| Opening the model | **0.01 s** | **0.01 s** | 5.7 s |
+| Words misheard | **9.8%** | 13.3% | 14.4% |
+| Model that speaks | **96 MB** | 201 MB | not measured |
+| Feelings in the text | **5 moods for whole sentences** | none | 3 sounds |
+| Built-in voices | 25 | 25 | 25 |
+| Voice from a recording | yes | yes | yes |
+| Setup | one 17 MB program and the model | one 17 MB program and the model | Python, packages and the model |
+| Your text | stays on your computer | stays on your computer | stays on your computer |
+| Cost | free | free | free |
+| Source code | open | open | open |
 
-Measured with vina-tts-micro on an Intel Core i5-14400, except for the words misheard, which are from 0.1.0.
+Measured on an Intel Core i5-14400, VieNeu in its int8 version. Words misheard: all three spoke the same 100 sentences, never used for training, with 25 voices and three times each, and Whisper large-v2 listened. Micro was trained with a recogniser of the same family, so to human ears the difference may be smaller.
 
 ## Start
 
