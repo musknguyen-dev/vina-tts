@@ -1,14 +1,38 @@
 # vina-tts
 
-**Đọc tiếng Việt thành tiếng, nhanh và nhẹ, ngay trên máy của bạn.** Viết hoàn toàn bằng Rust, không cần Python hay card đồ họa. [English](README.en.md)
+**Đọc tiếng Việt thành tiếng, nhanh, nhẹ và có cảm xúc, ngay trên máy của bạn.** Mô hình mới **vina-tts-micro** chỉ 96 MB. Viết hoàn toàn bằng Rust, không cần Python hay card đồ họa. [English](README.en.md)
 
 [![CI](https://github.com/musknguyen-dev/vina-tts/actions/workflows/ci.yml/badge.svg)](https://github.com/musknguyen-dev/vina-tts/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 ![Trang web của vina-tts](docs/web.png)
 
-Nghe thử: [kể chuyện](docs/samples/ke-chuyen.mp3) · [hai người nói chuyện](docs/samples/hoi-thoai.mp3) · [podcast](docs/samples/podcast.mp3)
+Nghe thử: [cảm xúc](docs/samples/cam-xuc.mp3) (micro) · [kể chuyện](docs/samples/ke-chuyen.mp3) · [hai người nói chuyện](docs/samples/hoi-thoai.mp3) · [podcast](docs/samples/podcast.mp3)
 
-**[Dùng thử ngay trên web](https://vina-tts.stevenguyenbt.dev)**, không cần cài đặt.
+**[Dùng thử ngay trên web](https://vina-tts.stevenguyenbt.dev)**, không cần cài đặt (trang web còn dùng bản 0.1.0, chưa có cảm xúc).
+
+## Mới: vina-tts-micro
+
+Mô hình chuẩn từ phiên bản 0.2.0: nhỏ hơn một nửa, nhanh hơn và đọc có cảm xúc.
+
+| | Bản 0.1.0 | **vina-tts-micro** |
+|---|---|---|
+| Tải về | 410 MB | **130 MB** |
+| Mô hình đọc | 201 MB | **96 MB** |
+| Mô hình tạo giọng | 115 MB | **34 MB** |
+| Bộ nhớ cao nhất | 449 MB | **348 MB** |
+| Đọc 54 giây tiếng nói | 2,5 giây | **2,1 giây** |
+| Đọc một câu | nhanh gấp 8,6 lần lời nói | **nhanh gấp 13,7 lần** |
+| Cảm xúc | chưa có | **5 sắc thái** |
+
+```text
+[vui] Mẹ ơi, con đỗ rồi! [ngạc nhiên] Con nói thật không đấy? [bình thường] Mẹ ngồi xuống.
+```
+
+- **Nhỏ mà vẫn rõ:** trong bài thi 25 giọng, 10,7% từ nghe sai, so với 15,4% của mô hình gốc nén cùng cỡ.
+- **Đọc đúng số lớn** viết kiểu 1,000 hay 1000000 đồng.
+- **Đang dùng bản cũ?** Chạy lại lệnh cài, hoặc `vina-tts pull` nếu chỉ cần mô hình. Mô hình bạn tự luyện được giữ nguyên.
+
+Micro được làm từ trọng số VieNeu v3 Turbo, luyện thêm rồi nén 4 bit.
 
 ## So sánh với VieNeu-TTS
 
@@ -26,9 +50,7 @@ Nghe thử: [kể chuyện](docs/samples/ke-chuyen.mp3) · [hai người nói ch
 | Chi phí | miễn phí | miễn phí | miễn phí 3.000 ký tự mỗi ngày, sau đó trả phí |
 | Mã nguồn | mở | mở | đóng |
 
-## vina-tts-micro
-
-Mô hình chuẩn từ phiên bản 0.2.0 là **vina-tts-micro**: trọng số VieNeu v3 Turbo được luyện thêm rồi nén 4 bit, chỉ 96 MB thay cho 201 MB. Trong bài thi 25 giọng, nó nghe rõ hơn hẳn so với mô hình gốc nén cùng cỡ (10,7% từ nghe sai so với 15,4%). Đã cài bản cũ thì chạy lại lệnh cài, hoặc `vina-tts pull`, để lên micro; mô hình bạn tự luyện vẫn được giữ. Bảng trên đo với micro, riêng số từ nghe sai đo với bản 0.1.0.
+Đo với vina-tts-micro trên Intel Core i5-14400; riêng số từ nghe sai đo với bản 0.1.0.
 
 ## Bắt đầu
 
