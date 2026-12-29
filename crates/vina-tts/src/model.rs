@@ -88,12 +88,22 @@ pub struct SpeechNet {
     pub precision: Precision,
 }
 
+/// What the network that turns codes into sound is kept in. Inputs rounded to
+/// 8 bits would leave a hiss in pauses, so it never gets smaller than 16 bits.
+fn sound(precision: Precision) -> Precision {
+    if precision == Precision::I4 {
+        Precision::F16
+    } else {
+        Precision::F32
+    }
+}
+
 fn assemble(store: &mut Store) -> Result<SpeechNet> {
-    let precision = if store.meta["precision"] == "f32" { Precision::F32 } else { Precision::I8 };
+    let precision = Precision::from_name(store.meta["precision"].as_str().unwrap_or_default()).unwrap_or(Precision::I8);
     Ok(SpeechNet {
         tokens: Tokens::from_json(&store.meta["tokenizer"])?,
         model: SpeechModel::load(store, precision)?,
-        codec: Decoder::load(store, Precision::F32)?,
+        codec: Decoder::load(store, sound(precision))?,
         precision,
     })
 }
@@ -105,7 +115,7 @@ pub fn convert(raw: &Path, home: &Path, precision: Precision) -> Result<()> {
     let tokenizer: Value =
         serde_json::from_slice(&read("tokenizer.json")?).map_err(|e| Error(format!("tokenizer.json: {e}")))?;
     let meta = json!({
-        "precision": if precision == Precision::F32 { "f32" } else { "i8" },
+        "precision": precision.name(),
         "sources": SOURCES.iter().map(|s| format!("{}@{}/{}", s.repo, s.revision, s.path)).collect::<Vec<_>>(),
         "license": "Apache-2.0",
         "tokenizer": tokenizer,
@@ -116,18 +126,38 @@ pub fn convert(raw: &Path, home: &Path, precision: Precision) -> Result<()> {
 
     let graphs = Graphs { speaker: read("speaker.onnx")?, denoiser: read("denoiser.onnx")? };
     let mut store = Store::from_raw(Raw::open(&[("codec.", &codec)])?, json!({ "license": "Apache-2.0" }));
-    Enroller::load(&mut store, Some(graphs))?;
+    Enroller::load(&mut store, Some(graphs), precision == Precision::I4)?;
     store.save(&home.join(CLONE_FILE))
 }
 
 /// Put trained weights, in the layout of the official ones, in place of those
-/// in the model file `from`; the rest stays. `note` says where they come from.
-pub fn renew(from: &Path, weights: &Path, note: &str, to: &Path) -> Result<()> {
+/// in the model file `from`; the rest stays, unless another `precision` is asked
+/// for. `note` says where they come from.
+pub fn renew(from: &Path, weights: &Path, note: &str, precision: Option<Precision>, to: &Path) -> Result<()> {
     let mut store = Store::open(from)?;
+    if let Some(p) = precision {
+        store.meta["precision"] = json!(p.name());
+        store.recast();
+    }
     store.meta["learned"] = json!(note);
     store.renew("tts.", Raw::open(&[("tts.", weights)])?);
     assemble(&mut store)?;
     store.save(to)
+}
+
+/// Copy the files in `home` to the folder `to`, a third of the size.
+pub fn shrink(home: &Path, to: &Path) -> Result<()> {
+    std::fs::create_dir_all(to)?;
+    let mut store = Store::open(&home.join(SPEECH_FILE))?;
+    store.meta["precision"] = json!(Precision::I4.name());
+    store.recast();
+    assemble(&mut store)?;
+    store.save(&to.join(SPEECH_FILE))?;
+    let mut store = Store::open(&home.join(CLONE_FILE))?;
+    store.recast();
+    Enroller::load(&mut store, None, true)?;
+    store.save(&to.join(CLONE_FILE))?;
+    Ok(())
 }
 
 fn hint(e: Error) -> Error {
@@ -139,7 +169,7 @@ pub fn open_speech(home: &Path) -> Result<SpeechNet> {
 }
 
 pub fn open_enroller(home: &Path) -> Result<Enroller> {
-    Store::open(&home.join(CLONE_FILE)).and_then(|mut s| Enroller::load(&mut s, None)).map_err(hint)
+    Store::open(&home.join(CLONE_FILE)).and_then(|mut s| Enroller::load(&mut s, None, false)).map_err(hint)
 }
 
 /// Whether both files are there and of the current format.

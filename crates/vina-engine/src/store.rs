@@ -119,6 +119,8 @@ pub struct Store {
     source: Source,
     /// Blobs whose names start with this come from here instead.
     renewed: Option<(&'static str, Raw)>,
+    /// Matrices are kept in the precision asked for, not in that of the file.
+    recast: bool,
     index: BTreeMap<String, Value>,
     /// Blobs collected while building from raw weights.
     built: Vec<(String, Bytes)>,
@@ -127,7 +129,7 @@ pub struct Store {
 
 impl Store {
     pub fn from_raw(raw: Raw, meta: Value) -> Self {
-        Self { source: Source::Raw(raw), renewed: None, index: BTreeMap::new(), built: Vec::new(), meta }
+        Self { source: Source::Raw(raw), renewed: None, recast: false, index: BTreeMap::new(), built: Vec::new(), meta }
     }
 
     pub fn open(path: &Path) -> Result<Self> {
@@ -139,13 +141,24 @@ impl Store {
         let (mut json, end) = header(&m, 8).ok_or_else(bad)?;
         let index = json["blobs"].as_object().ok_or_else(bad)?.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         let source = Source::Packed { map: Arc::new(m), start: end.next_multiple_of(64) };
-        Ok(Self { source, renewed: None, index, built: Vec::new(), meta: json["meta"].take() })
+        Ok(Self { source, renewed: None, recast: false, index, built: Vec::new(), meta: json["meta"].take() })
     }
 
     /// Build the blobs whose names start with `prefix` from `raw`. Loading and
     /// saving then gives a file with these in place of the old ones.
     pub fn renew(&mut self, prefix: &'static str, raw: Raw) {
         self.renewed = Some((prefix, raw));
+    }
+
+    /// Convert matrices to the precision asked for when loading. Saving then
+    /// gives a file with these in place of the old ones.
+    pub fn recast(&mut self) {
+        self.recast = true;
+    }
+
+    /// Whether what is loaded can be saved.
+    fn is_building(&self) -> bool {
+        self.renewed.is_some() || self.recast
     }
 
     /// Write everything built so far. Goes to a temporary file first, so an
@@ -195,7 +208,7 @@ impl Store {
                 let b = range
                     .and_then(|(at, len)| Bytes::from_map(map.clone(), start.checked_add(at)?, len))
                     .ok_or_else(|| Error(format!("the model file has no usable {name}")))?;
-                if self.renewed.is_some() {
+                if self.is_building() {
                     self.built.push((name.to_string(), b.clone()));
                 }
                 Ok(b)
@@ -220,11 +233,6 @@ impl Store {
         Ok(self.values(name, len, make)?.as_slice().to_vec())
     }
 
-    /// Values kept as bfloat16.
-    pub fn halves(&mut self, name: &str, len: usize, make: impl FnOnce(&Raw) -> Result<Vec<f32>>) -> Result<Bytes> {
-        self.values(name, len, |r| Ok(make(r)?.into_iter().map(to_bf16).collect::<Vec<u16>>()))
-    }
-
     pub fn linear(
         &mut self,
         name: &str,
@@ -239,6 +247,78 @@ impl Store {
             }
             Ok(Bytes::from_slice(Linear::new(&w, outputs, inputs, precision).packed()))
         })?;
-        Linear::from_packed(data, outputs, inputs, precision).ok_or_else(|| Error(format!("{name} has the wrong size")))
+        let l = Linear::from_any(data, outputs, inputs).ok_or_else(|| Error(format!("{name} has the wrong size")))?;
+        if !self.recast || l.precision == precision {
+            return Ok(l);
+        }
+        let l = Linear::new(&l.unpack(), outputs, inputs, precision);
+        self.replace(name, Bytes::from_slice(l.packed()));
+        Ok(l)
+    }
+
+    /// Save other bytes under a name than were loaded.
+    pub fn replace(&mut self, name: &str, b: Bytes) {
+        if let Some(old) = self.built.iter_mut().find(|v| v.0 == name) {
+            old.1 = b;
+        }
+    }
+
+    /// Rows of `width` values with 8 bits each and one scale per row, or
+    /// bfloat16 ones in files made for more precision.
+    pub fn rows(
+        &mut self,
+        name: &str,
+        (n, width): (usize, usize),
+        small: bool,
+        make: impl FnOnce(&Raw) -> Result<Vec<f32>>,
+    ) -> Result<Rows> {
+        let pack = |v: Vec<f32>| if small { pack_rows(&v, width) } else { halves(&v) };
+        let data = self.blob(name, |r| Ok(pack(make(r)?)))?;
+        let mut rows = Rows { small: data.len() == n * (width + 4), width, data };
+        if rows.data.len() != n * width * 2 && !rows.small {
+            return err(format!("{name} has the wrong size"));
+        }
+        if self.recast && rows.small != small {
+            let mut all = vec![0f32; n * width];
+            all.chunks_mut(width).enumerate().for_each(|(i, y)| rows.add(y, i));
+            rows = Rows { small, width, data: pack(all) };
+            self.replace(name, rows.data.clone());
+        }
+        Ok(rows)
+    }
+}
+
+fn halves(v: &[f32]) -> Bytes {
+    Bytes::from_slice(&v.iter().map(|v| to_bf16(*v)).collect::<Vec<u16>>())
+}
+
+/// All scales, then all values.
+fn pack_rows(v: &[f32], width: usize) -> Bytes {
+    let scales: Vec<f32> = v.chunks(width).map(|r| r.iter().fold(0f32, |m, v| m.max(v.abs())) / 127.0).collect();
+    let mut out: Vec<u8> = scales.iter().flat_map(|s| s.to_le_bytes()).collect();
+    for (row, s) in v.chunks(width).zip(&scales) {
+        out.extend(row.iter().map(|v| if *s > 0.0 { (v / s).round_ties_even() as i8 as u8 } else { 0 }));
+    }
+    Bytes::from_slice(&out)
+}
+
+/// A table of which single rows are needed.
+pub struct Rows {
+    data: Bytes,
+    width: usize,
+    small: bool,
+}
+
+impl Rows {
+    /// `y += row i`
+    pub fn add(&self, y: &mut [f32], i: usize) {
+        if !self.small {
+            let row = &self.data.as_slice::<u16>()[i * self.width..][..self.width];
+            return y.iter_mut().zip(row).for_each(|(y, v)| *y += from_bf16(*v));
+        }
+        let bytes = self.data.as_slice::<u8>();
+        let scale = f32::from_le_bytes(bytes[i * 4..][..4].try_into().unwrap());
+        let row = &bytes[bytes.len() / (self.width + 4) * 4 + i * self.width..][..self.width];
+        y.iter_mut().zip(row).for_each(|(y, v)| *y += *v as i8 as f32 * scale);
     }
 }

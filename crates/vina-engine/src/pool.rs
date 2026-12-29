@@ -16,6 +16,11 @@ const SPIN: Duration = Duration::from_micros(150);
 
 const MAX_TASKS: usize = u16::MAX as usize;
 
+thread_local! {
+    /// Which thread of its pool this is; the caller of a region is number 0.
+    static ME: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 type Task<'a> = dyn Fn(usize) + Sync + 'a;
 
 struct Shared {
@@ -113,7 +118,13 @@ impl Pool {
         let workers = (1..threads)
             .filter_map(|i| {
                 let s = shared.clone();
-                std::thread::Builder::new().name(format!("vina-{i}")).spawn(move || s.worker()).ok()
+                std::thread::Builder::new()
+                    .name(format!("vina-{i}"))
+                    .spawn(move || {
+                        ME.set(i);
+                        s.worker()
+                    })
+                    .ok()
             })
             .collect();
         Self { shared, workers, busy: Mutex::new(()) }
@@ -130,6 +141,49 @@ impl Pool {
             return self.region(tasks.div_ceil(per), &|i| (i * per..tasks.min((i + 1) * per)).for_each(&f));
         }
         self.region(tasks, &f);
+    }
+
+    /// Like [`Pool::run`], but the same task goes to the same thread each time
+    /// as far as possible: what it reads may still be in the cache of that
+    /// core. Threads that are done take tasks from the far end of others.
+    pub fn run_near(&self, tasks: usize, f: impl Fn(usize) + Sync) {
+        /// Alone on its cache line.
+        #[repr(align(64))]
+        struct Queue(AtomicU64);
+        let n = self.threads();
+        if tasks <= 1 || n == 1 || tasks > MAX_TASKS {
+            return self.run(tasks, f);
+        }
+        // `from << 32 | to`
+        let queues: [Queue; 64] = std::array::from_fn(|i| {
+            let at = |i: usize| (tasks * i.min(n) / n) as u64;
+            Queue(AtomicU64::new(at(i) << 32 | at(i + 1)))
+        });
+        let take = |q: &Queue, front: bool| {
+            let mut v = q.0.load(Acquire);
+            loop {
+                if v >> 32 >= v & 0xffff_ffff {
+                    return None;
+                }
+                let rest = if front { v + (1 << 32) } else { v - 1 };
+                match q.0.compare_exchange_weak(v, rest, AcqRel, Acquire) {
+                    Ok(_) => break,
+                    Err(now) => v = now,
+                }
+            }
+            Some(if front { v >> 32 } else { (v & 0xffff_ffff) - 1 } as usize)
+        };
+        self.run(n, |_| {
+            let me = ME.get() % n;
+            while let Some(i) = take(&queues[me], true) {
+                f(i);
+            }
+            for other in 1..n {
+                while let Some(i) = take(&queues[(me + other) % n], false) {
+                    f(i);
+                }
+            }
+        });
     }
 
     fn region(&self, tasks: usize, f: &Task) {
@@ -218,9 +272,14 @@ mod tests {
         for round in 0..3000 {
             let n = round % 37;
             let hits: Vec<AtomicUsize> = (0..n).map(|_| AtomicUsize::new(0)).collect();
-            pool.run(n, |i| {
+            let hit = |i: usize| {
                 hits[i].fetch_add(1, Relaxed);
-            });
+            };
+            if round % 2 == 0 {
+                pool.run(n, hit);
+            } else {
+                pool.run_near(n, hit);
+            }
             assert!(hits.iter().all(|h| h.load(Relaxed) == 1));
         }
     }

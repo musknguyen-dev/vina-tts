@@ -16,6 +16,7 @@ enum Field<'a> {
     Int(u64),
     Bytes(&'a [u8]),
     F32(f32),
+    F64(&'a [u8]),
 }
 
 struct Message<'a>(&'a [u8]);
@@ -47,7 +48,7 @@ impl<'a> Message<'a> {
                 let key = self.varint()?;
                 let value = match key & 7 {
                     0 => Field::Int(self.varint()?),
-                    1 => Field::Bytes(self.take(8)?),
+                    1 => Field::F64(self.take(8)?),
                     2 => {
                         let n = usize::try_from(self.varint()?).ok()?;
                         Field::Bytes(self.take(n)?)
@@ -74,7 +75,7 @@ fn ints(f: &Field) -> Vec<i64> {
             let mut m = Message(b);
             std::iter::from_fn(|| m.varint().map(|v| v as i64)).collect()
         }
-        Field::F32(_) => vec![],
+        Field::F32(_) | Field::F64(_) => vec![],
     }
 }
 
@@ -134,6 +135,11 @@ impl Tensor {
             (1, None) => Data::F(fs),
             (7, Some(r)) => Data::I(r.chunks_exact(8).map(|b| i64::from_le_bytes(b.try_into().unwrap())).collect()),
             (7, None) => Data::I(is),
+            // As `shrink` writes it: a scale for each part along the first axis.
+            (3, Some(r)) => {
+                let part = r.len().checked_div(fs.len()).unwrap_or(0).max(1);
+                Data::F(r.chunks(part).zip(&fs).flat_map(|(r, s)| r.iter().map(move |b| *b as i8 as f32 * s)).collect())
+            }
             (9, Some(r)) => Data::I(r.iter().map(|b| *b as i64).collect()),
             _ => return err(format!("ONNX tensor type {kind} is not supported")),
         };
@@ -146,6 +152,82 @@ impl Tensor {
         }
         Ok(Self { shape, data })
     }
+}
+
+fn put_varint(out: &mut Vec<u8>, mut v: u64) {
+    while v > 0x7f {
+        out.push(v as u8 | 0x80);
+        v >>= 7;
+    }
+    out.push(v as u8);
+}
+
+fn put_field(out: &mut Vec<u8>, id: u64, f: &Field) {
+    let kind = match f {
+        Field::Int(_) => 0,
+        Field::Bytes(_) => 2,
+        Field::F32(_) => 5,
+        Field::F64(_) => 1,
+    };
+    put_varint(out, id << 3 | kind);
+    match f {
+        Field::Int(v) => put_varint(out, *v),
+        Field::Bytes(b) => {
+            put_varint(out, b.len() as u64);
+            out.extend(*b);
+        }
+        Field::F32(v) => out.extend(v.to_le_bytes()),
+        Field::F64(b) => out.extend(*b),
+    }
+}
+
+/// Copy a message, with some of its fields changed.
+fn rewrite(b: &[u8], change: impl Fn(u64, &[u8]) -> Result<Option<Vec<u8>>>) -> Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(b.len());
+    for (id, f) in Message(b).fields()? {
+        let new = if let Field::Bytes(b) = f { change(id, b)? } else { None };
+        put_field(&mut out, id, &new.as_ref().map_or(f, |b| Field::Bytes(b)));
+    }
+    Ok(out)
+}
+
+/// The same model with large weights in 8 bits, a quarter of the size. Only
+/// [`Graph::parse`] understands the result.
+pub fn shrink(model: &[u8]) -> Result<Vec<u8>> {
+    const LARGE: usize = 1024;
+    let tensor = |b: &[u8]| -> Result<Option<Vec<u8>>> {
+        let fields = Message(b).fields()?;
+        if !fields.iter().any(|f| matches!(f, (2, Field::Int(1)))) {
+            return Ok(None);
+        }
+        let t = Tensor::parse(b)?;
+        let v = t.f()?;
+        if t.shape.len() < 2 || v.len() < LARGE {
+            return Ok(None);
+        }
+        let mut out = Vec::new();
+        for (id, f) in fields.iter().filter(|(id, _)| ![2, 4, 9].contains(id)) {
+            put_field(&mut out, *id, f);
+        }
+        let part = v.len() / t.shape[0];
+        let scales: Vec<f32> = v.chunks(part).map(|r| r.iter().fold(0f32, |m, v| m.max(v.abs())) / 127.0).collect();
+        let small: Vec<u8> = v
+            .chunks(part)
+            .zip(&scales)
+            .flat_map(|(r, s)| r.iter().map(move |v| if *s > 0.0 { (v / s).round_ties_even() as i8 as u8 } else { 0 }))
+            .collect();
+        put_field(&mut out, 2, &Field::Int(3));
+        put_field(&mut out, 4, &Field::Bytes(&scales.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<_>>()));
+        put_field(&mut out, 9, &Field::Bytes(&small));
+        Ok(Some(out))
+    };
+    rewrite(model, |id, b| {
+        if id == 7 {
+            rewrite(b, |id, b| if id == 5 { tensor(b) } else { Ok(None) }).map(Some)
+        } else {
+            Ok(None)
+        }
+    })
 }
 
 #[derive(Default)]

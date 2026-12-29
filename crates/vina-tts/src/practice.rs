@@ -59,7 +59,8 @@ struct Take<'a> {
 
 /// Speak every line `takes` times. A line is `voice<tab>text`; `find` gives
 /// the voice. Writes `LINE_TAKE.wav` and, for the trainer, `takes.jsonl` and
-/// `voices.json` to `out`. The takes of a line depend on nothing but `seed`.
+/// `voices.json` to `out`. The takes of a line depend on nothing but `seed` and `sampling`.
+#[allow(clippy::too_many_arguments)]
 pub fn make(
     home: &Path,
     threads: usize,
@@ -67,6 +68,7 @@ pub fn make(
     find: &dyn Fn(&str) -> Result<VoiceInfo>,
     takes: usize,
     seed: u64,
+    sampling: &Sampling,
     out: &Path,
 ) -> Result<usize> {
     let (net, pool) = (model::open_speech(home)?, Pool::new(threads));
@@ -105,7 +107,7 @@ pub fn make(
         while live.len() < BATCH {
             let Some(t) = waiting.pop() else { break };
             let own = seed ^ ((t.line as u64) << 24 | t.take as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-            let u = net.model.start(&t.ids, &t.voice.voice, Sampling::default(), t.limit, own);
+            let u = net.model.start(&t.ids, &t.voice.voice, *sampling, t.limit, own);
             live.push((t, u));
         }
         net.model.step(&pool, &mut live.iter_mut().map(|l| &mut l.1).collect::<Vec<_>>(), usize::MAX);

@@ -120,10 +120,9 @@ fn parse() -> std::result::Result<Option<(String, Args)>, lexopt::Error> {
             Long("takes") => a.takes = p.value()?.parse()?,
             Long("threads") => a.threads = p.value()?.parse()?,
             Long("precision") => {
-                a.precision = Some(match p.value()?.string()?.as_str() {
-                    "i8" => Precision::I8,
-                    "f32" => Precision::F32,
-                    _ => return Err("--precision is i8 or f32".into()),
+                a.precision = Some(match Precision::from_name(&p.value()?.string()?) {
+                    Some(p) => p,
+                    None => return Err("--precision is i4, i8 or f32".into()),
                 })
             }
             Long("no-reactions") => a.no_reactions = true,
@@ -222,6 +221,7 @@ fn run(command: &str, a: Args) -> Result<()> {
                 &find,
                 a.takes.max(1),
                 a.options.seed,
+                &a.options.sampling,
                 Path::new(out),
             )?;
             println!("{n} takes in {:.0} s", start.elapsed().as_secs_f32());
@@ -229,7 +229,11 @@ fn run(command: &str, a: Args) -> Result<()> {
         }
         "pack" => {
             let [weights, out] = &a.words[..] else { return fail("usage: vina-tts pack WEIGHTS.safetensors NEW.vina") };
-            Ok(model::renew(&home.join(model::SPEECH_FILE), Path::new(weights), weights, Path::new(out))?)
+            Ok(model::renew(&home.join(model::SPEECH_FILE), Path::new(weights), weights, a.precision, Path::new(out))?)
+        }
+        "shrink" => {
+            let [to] = &a.words[..] else { return fail("usage: vina-tts shrink FOLDER") };
+            Ok(model::shrink(&home, Path::new(to))?)
         }
         "clone" => {
             let [name, input] = &a.words[..] else { return fail("usage: vina-tts clone NAME recording.wav") };

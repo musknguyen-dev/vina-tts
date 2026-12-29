@@ -4,7 +4,7 @@ use crate::bytes::Bytes;
 use crate::codec::{Decoder, Encoder, SAMPLE_RATE};
 use crate::dsp::{edge_silence, istft, resample, speaker_features, stft, STFT_BINS};
 use crate::linear::Precision;
-use crate::onnx::{Graph, Tensor};
+use crate::onnx::{shrink, Graph, Tensor};
 use crate::pool::Pool;
 use crate::speech::{Voice, SPEAKER_DIM};
 use crate::store::{err, Result, Store};
@@ -189,19 +189,25 @@ fn hush(x: &mut [f32], rate: usize) {
 }
 
 impl Enroller {
-    pub fn load(s: &mut Store, graphs: Option<Graphs>) -> Result<Self> {
+    /// With `small`, weights are converted to 8 bits if the store is being built.
+    pub fn load(s: &mut Store, graphs: Option<Graphs>, small: bool) -> Result<Self> {
         let (a, b) = graphs.map_or((None, None), |g| (Some(g.speaker), Some(g.denoiser)));
         let mut graph = |name: &str, data: Option<Vec<u8>>| -> Result<Graph> {
             let bytes = s.bytes(name, || match data {
                 Some(d) => Ok(Bytes::from_slice(&d)),
                 None => err(format!("{name} is missing")),
             })?;
+            if small {
+                let bytes = Bytes::from_slice(&shrink(bytes.as_slice())?);
+                s.replace(name, bytes.clone());
+                return Graph::parse(bytes.as_slice());
+            }
             Graph::parse(bytes.as_slice())
         };
         Ok(Self {
             speaker: graph("onnx.speaker", a)?,
             denoiser: graph("onnx.denoiser", b)?,
-            encoder: Encoder::load(s, Precision::F32)?,
+            encoder: Encoder::load(s, if small { Precision::I8 } else { Precision::F32 })?,
         })
     }
 
