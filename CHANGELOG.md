@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.2.0 (2026-12-29)
 
 - Faster, with the same sound to the last sample: long texts about 1.8 times, single
   sentences about 1.2 times, on an Intel Core i5-14400. Eight people can listen at
