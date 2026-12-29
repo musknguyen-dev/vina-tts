@@ -12,6 +12,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   sentences are faster with it too. `pull` still gives 8 bits.
 - A first sound comes sooner: after three frames instead of five, and the prompts of
   others wait while somebody has heard nothing yet.
+- `tools/improve/refine.py` learns from every practice take, not only the best and the
+  worst of a sentence. One round: 12.0 to 10.9% of the words misheard.
 - `tools/improve/compress.py` rounds weights to 4 bits with regard to what the network
   hears. `practice` takes `--temperature`. Voices of central Vietnam are no longer
   practised: the recogniser takes their accent for mistakes.

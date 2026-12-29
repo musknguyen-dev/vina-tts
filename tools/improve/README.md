@@ -40,6 +40,23 @@ tones as others (bước as bược, cũ as cụ): 13 to 17% of the words, again
 1% for voices of the north and south. Practice to please it would cost them their
 accent, and their share of misheard words says little about the model.
 
+## A larger round
+
+After two rounds `learn.py` found little more, and what it found came with slower
+speech. `refine.py` learns from every take instead of the best and the worst, and
+takes off what slowness brings:
+
+```sh
+vina-tts practice LINES.tsv takes --takes 6
+python tools/improve/judge.py takes --quick
+python tools/improve/refine.py MODEL.safetensors takes new.safetensors
+```
+
+With 1,008 sentences (6,784 takes, none of a voice of central Vietnam) on
+29 December 2026, two exams of 1,250 takes a side gave: words misheard 12.0% before
+and 10.9% after (difference between -1.6 and -0.6, 95%), likeness 0.762 and 0.764,
+speech 0.8% shorter. An hour on a GeForce RTX 3050. `improve.py` does not use it yet.
+
 ## Fewer bits
 
 ```sh
