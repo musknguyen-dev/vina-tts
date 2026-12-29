@@ -1,14 +1,38 @@
 # vina-tts
 
-**Fast, light Vietnamese text-to-speech on your own computer.** Written entirely in Rust; no Python, no graphics card. [Tiếng Việt](README.md)
+**Fast, light Vietnamese text-to-speech with moods, on your own computer.** The new model, **vina-tts-micro**, takes only 96 MB. Written entirely in Rust; no Python, no graphics card. [Tiếng Việt](README.md)
 
 [![CI](https://github.com/musknguyen-dev/vina-tts/actions/workflows/ci.yml/badge.svg)](https://github.com/musknguyen-dev/vina-tts/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 ![The web page of vina-tts](docs/web.png)
 
-Listen (Vietnamese): [a story](docs/samples/ke-chuyen.mp3) · [two people talking](docs/samples/hoi-thoai.mp3) · [a podcast](docs/samples/podcast.mp3)
+Listen (Vietnamese): [moods](docs/samples/cam-xuc.mp3) (micro) · [a story](docs/samples/ke-chuyen.mp3) · [two people talking](docs/samples/hoi-thoai.mp3) · [a podcast](docs/samples/podcast.mp3)
 
-**[Try it on the web](https://vina-tts.stevenguyenbt.dev)**, nothing to install.
+**[Try it on the web](https://vina-tts.stevenguyenbt.dev)**, nothing to install (the web page still runs 0.1.0, without moods).
+
+## New: vina-tts-micro
+
+The standard model since version 0.2.0: less than half the size, faster, and with moods.
+
+| | 0.1.0 | **vina-tts-micro** |
+|---|---|---|
+| Download | 410 MB | **130 MB** |
+| Model that speaks | 201 MB | **96 MB** |
+| Model that learns voices | 115 MB | **34 MB** |
+| Peak memory | 449 MB | **348 MB** |
+| Making 54 s of speech | 2.5 s | **2.1 s** |
+| A single sentence | 8.6 times faster than speech | **13.7 times faster** |
+| Moods | none | **5** |
+
+```text
+[happy] Mẹ ơi, con đỗ rồi! [surprised] Con nói thật không đấy? [neutral] Mẹ ngồi xuống.
+```
+
+- **Small and still clear:** in an exam with 25 voices, 10.7% of the words were misheard, against 15.4% for the original model at the same size.
+- **Large amounts** such as 1,000 or 1000000 are read correctly.
+- **Have an older version?** Run the installer again, or `vina-tts pull` for the model alone. A model you trained yourself is kept.
+
+Micro is made from the weights of VieNeu v3 Turbo, trained further and rounded to 4 bits.
 
 ## Compared with VieNeu-TTS
 
@@ -26,9 +50,7 @@ Listen (Vietnamese): [a story](docs/samples/ke-chuyen.mp3) · [two people talkin
 | Cost | free | free | 3,000 characters a day free, then paid |
 | Source code | open | open | closed |
 
-## vina-tts-micro
-
-Since version 0.2.0 the standard model is **vina-tts-micro**: the weights of VieNeu v3 Turbo, trained further and rounded to 4 bits, 96 MB instead of 201. In an exam with 25 voices it is much clearer than the original at the same size (10.7% of the words misheard against 15.4%). If you have an older version, run the installer again, or `vina-tts pull`, to get it; a model you trained yourself is kept. The table is measured with micro, except for the words misheard, which are from 0.1.0.
+Measured with vina-tts-micro on an Intel Core i5-14400, except for the words misheard, which are from 0.1.0.
 
 ## Start
 
