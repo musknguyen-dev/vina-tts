@@ -73,6 +73,13 @@ pub struct Cache {
     v: Vec<f32>,
 }
 
+impl Cache {
+    /// Give the memory back. Nothing can be added to the sequence afterwards.
+    pub fn free(&mut self) {
+        *self = Self { cap: 0, k: Vec::new(), v: Vec::new() };
+    }
+}
+
 /// Where a row of the batch belongs.
 #[derive(Clone, Copy, Debug)]
 pub struct Slot {

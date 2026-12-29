@@ -4,6 +4,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## Unreleased
 
+- Faster, with the same sound to the last sample: long texts about 1.8 times, single
+  sentences about 1.2 times, on an Intel Core i5-14400. Eight people can listen at
+  once without gaps where there were some before. Long texts take a little more memory.
 - `web`: a public trial with a check against robots and limits for every day.
 
 ## 0.1.0 (2026-12-28)

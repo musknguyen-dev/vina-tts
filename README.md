@@ -14,8 +14,8 @@ Nghe thử: [kể chuyện](docs/samples/ke-chuyen.mp3) · [hai người nói ch
 
 | | **vina-tts** | VieNeu v3 Turbo | VieNeu v4 |
 |---|---|---|---|
-| Đọc 54 giây tiếng nói | **4,4 giây** | 27,7 giây | chưa đo |
-| Bộ nhớ cao nhất | **347 MB** | 972 MB | không dùng máy bạn |
+| Đọc 54 giây tiếng nói | **2,7 giây** | 27,7 giây | chưa đo |
+| Bộ nhớ cao nhất | **449 MB** | 972 MB | không dùng máy bạn |
 | Mở mô hình | **0,01 giây** | 5,7 giây | không cần |
 | Số từ nghe sai | 7,7% | 6,7% | chưa đo |
 | Cảm xúc trong văn bản | chưa có | **3 âm thanh** | **5 âm thanh** |

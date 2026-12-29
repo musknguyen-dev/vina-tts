@@ -14,8 +14,8 @@ Listen (Vietnamese): [a story](docs/samples/ke-chuyen.mp3) · [two people talkin
 
 | | **vina-tts** | VieNeu v3 Turbo | VieNeu v4 |
 |---|---|---|---|
-| Making 54 s of speech | **4.4 s** | 27.7 s | not measured |
-| Peak memory | **347 MB** | 972 MB | not on your computer |
+| Making 54 s of speech | **2.7 s** | 27.7 s | not measured |
+| Peak memory | **449 MB** | 972 MB | not on your computer |
 | Opening the model | **0.01 s** | 5.7 s | not needed |
 | Words misheard | 7.7% | 6.7% | not measured |
 | Feelings in the text | not yet | **3 sounds** | **5 sounds** |

@@ -182,6 +182,8 @@ struct Side {
     done: Receiver<Option<Piece>>,
     threads: usize,
     away: usize,
+    /// Chunks that are partly decoded.
+    open: usize,
 }
 
 impl Side {
@@ -208,12 +210,13 @@ impl Side {
             let thread = std::thread::Builder::new().name(format!("vina-side-{i}"));
             started += thread.spawn_scoped(scope, body).is_ok() as usize;
         }
-        Self { work, done, threads: started, away: 0 }
+        Self { work, done, threads: started, away: 0, open: 0 }
     }
 
-    /// Whether another piece would be taken up soon.
-    fn has_room(&self) -> bool {
-        self.away < 2 * self.threads
+    /// Whether another piece would be taken up soon. What the decoder keeps in
+    /// mind of a chunk takes 34 MB, so only a few are begun at a time.
+    fn has_room(&self, begun: bool) -> bool {
+        self.away < 2 * self.threads && (begun || self.open < self.threads + 1)
     }
 
     fn send(&mut self, piece: Piece) {
@@ -367,6 +370,7 @@ impl Engine {
             // Turning codes into sound takes a while too: besides the chunks
             // that are being played, one at a time is enough.
             let speaking = active.iter().any(|a| !a.utterance.finished());
+            side.open = active.iter().filter(|a| a.away || a.decoder.is_some()).count();
             let mut spare = true;
             let mut i = 0;
             while i < active.len() {
@@ -450,7 +454,10 @@ impl Engine {
 
     /// Have the frames up to `to` decoded on the side.
     fn send_aside(&self, a: &mut Active, side: &mut Side, to: usize) {
-        let state = a.decoder.take().unwrap_or_else(|| self.net.codec.start());
+        let state = a.decoder.take().unwrap_or_else(|| {
+            side.open += 1;
+            self.net.codec.start()
+        });
         let frames = a.utterance.frames[a.decoded..to].to_vec();
         side.send(Piece { key: a.key, state, frames, samples: std::mem::take(&mut a.samples) });
         (a.decoded, a.away) = (to, true);
@@ -499,7 +506,7 @@ impl Engine {
             }
         }
         // What is playing now is decoded here, by all threads.
-        let aside = !(job.stream && playing) && side.has_room();
+        let aside = !(job.stream && playing) && side.has_room(a.decoder.is_some());
         if !finished {
             // The first piece is small to start quickly, later ones are larger.
             let piece = match (job.stream, playing) {
@@ -522,8 +529,10 @@ impl Engine {
         }
         if a.decoded < n {
             // The side has time as long as others are still being spoken.
-            if aside && speaking {
-                self.send_aside(a, side, n);
+            if speaking && !(job.stream && playing) && side.threads > 0 {
+                if aside {
+                    self.send_aside(a, side, n);
+                }
                 return Progress::More;
             }
             self.decode_rest(a);

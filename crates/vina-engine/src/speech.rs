@@ -332,6 +332,9 @@ impl SpeechModel {
             if !u.finished() {
                 u.pending = vec![0.0; HIDDEN];
                 self.embed(&mut u.pending, SPEECH_START, Some(&frames[i]), &u.speaker);
+            } else {
+                // It may have to wait for its sound for a while.
+                u.cache.free();
             }
         }
     }
