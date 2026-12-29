@@ -8,7 +8,7 @@
 
 Listen (Vietnamese): [moods](docs/samples/cam-xuc.mp3) (micro) · [a story](docs/samples/ke-chuyen.mp3) · [two people talking](docs/samples/hoi-thoai.mp3) · [a podcast](docs/samples/podcast.mp3)
 
-**[Try it on the web](https://vina-tts.stevenguyenbt.dev)**, nothing to install (the web page still runs 0.1.0, without moods).
+**[Try it on the web](https://vina-tts.stevenguyenbt.dev)**, nothing to install.
 
 ## New: vina-tts-micro
 
