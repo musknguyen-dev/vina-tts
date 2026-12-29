@@ -14,8 +14,8 @@ Listen (Vietnamese): [a story](docs/samples/ke-chuyen.mp3) · [two people talkin
 
 | | **vina-tts** | VieNeu v3 Turbo | VieNeu v4 |
 |---|---|---|---|
-| Making 54 s of speech | **2.7 s** | 27.7 s | not measured |
-| Peak memory | **449 MB** | 972 MB | not on your computer |
+| Making 54 s of speech | **2.1 s** | 27.7 s | not measured |
+| Peak memory | **348 MB** | 972 MB | not on your computer |
 | Opening the model | **0.01 s** | 5.7 s | not needed |
 | Words misheard | 7.7% | 6.7% | not measured |
 | Feelings in the text | 5 moods for whole sentences | **3 sounds** | **5 sounds** |
@@ -28,7 +28,7 @@ Listen (Vietnamese): [a story](docs/samples/ke-chuyen.mp3) · [two people talkin
 
 ## vina-tts-micro
 
-Version 0.2.0 is called **vina-tts-micro**: the network that speaks fits in 96 MB instead of 201. The text above then takes 2.1 s and 348 MB of memory. Get the small model with `vina-tts pull --precision i4`; the program is still called `vina-tts`.
+Since version 0.2.0 the standard model is **vina-tts-micro**: the weights of VieNeu v3 Turbo, trained further and rounded to 4 bits, 96 MB instead of 201. In an exam with 25 voices it is much clearer than the original at the same size (10.7% of the words misheard against 15.4%). If you have an older version, run the installer again, or `vina-tts pull`, to get it; a model you trained yourself is kept. The table is measured with micro, except for the words misheard, which are from 0.1.0.
 
 ## Start
 
@@ -44,7 +44,7 @@ macOS and Linux:
 curl -fsSL https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.sh | sh
 ```
 
-One command: vina-tts is compiled on your own computer, the model is downloaded once (about 410 MB), and the web page opens. The first time takes a few minutes. No administrator, and on Windows nothing to install beforehand. Later, open vina-tts from your applications, or:
+One command: vina-tts is compiled on your own computer, the model is downloaded once (130 MB), and the web page opens. The first time takes a few minutes. No administrator, and on Windows nothing to install beforehand. Later, open vina-tts from your applications, or:
 
 ```sh
 vina-tts serve --open     # opens the web page on your computer

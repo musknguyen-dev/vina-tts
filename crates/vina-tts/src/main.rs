@@ -15,7 +15,7 @@ const HELP: &str = "\
 vina-tts - Vietnamese text-to-speech, offline, in pure Rust
 
 USAGE
-  vina-tts pull                          download the model (about 410 MB, once)
+  vina-tts pull                          download the model (130 MB), or bring it up to date
   vina-tts speak \"Xin chao\" -o out.wav   read text aloud into a file
   vina-tts speak -f story.txt -o out.wav
   vina-tts podcast -f talk.txt -o a.mp3  let the people of a script talk
@@ -55,7 +55,7 @@ SERVER OPTIONS
 
 GENERAL
       --threads N        default: chosen for this computer
-      --precision P      for pull: i8 (default), i4 (small, fast) or f32 (reference)
+      --precision P      for pull: the official model in i4, i8 or f32 instead of vina-tts-micro (410 MB)
       --no-denoise       for clone: do not clean a noisy recording
 
 In a script, a line that starts with @Name: is read by that voice.
@@ -157,11 +157,11 @@ fn run(command: &str, a: Args) -> Result<()> {
     let home = vina_tts::home();
     let open = || Tts::with_threads(&home, a.threads);
     match command {
-        "pull" if a.precision.is_none() && model::is_ready(&home) => {
+        "pull" if a.precision.is_none() && model::is_ready(&home) && !model::is_outdated(&home) => {
             eprintln!("The model is already in {}", home.display());
             Ok(())
         }
-        "pull" => pull(&home, a.precision.unwrap_or(Precision::I8), true),
+        "pull" => pull(&home, a.precision, true),
         "speak" | "say" => {
             let text = text(&a)?;
             let output = a.output.clone().unwrap_or_else(|| "speech.wav".into());
@@ -453,15 +453,15 @@ fn ensure(home: &Path) -> Result<()> {
     if model::is_ready(home) {
         Ok(())
     } else {
-        pull(home, Precision::I8, false)
+        pull(home, None, false)
     }
 }
 
-fn pull(home: &Path, precision: Precision, asked: bool) -> Result<()> {
+fn pull(home: &Path, precision: Option<Precision>, asked: bool) -> Result<()> {
     if asked {
         eprintln!("Downloading to {}", home.display());
     } else {
-        eprintln!("First use: downloading the model (about 410 MB) to {}", home.display());
+        eprintln!("First use: downloading the model (130 MB) to {}", home.display());
     }
     let live = std::io::stderr().is_terminal();
     let mut shown = String::new();
@@ -475,7 +475,7 @@ fn pull(home: &Path, precision: Precision, asked: bool) -> Result<()> {
             shown = line;
         }
     })?;
-    eprintln!("\nReady.");
+    eprintln!("\nReady. A vina-tts that is running uses it after a restart.");
     Ok(())
 }
 

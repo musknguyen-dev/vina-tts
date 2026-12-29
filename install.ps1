@@ -8,7 +8,7 @@ With options:
   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1))) -NoStart
 
   -NoStart         do not start it afterwards
-  -NoModel         do not download the speech model (about 410 MB) and do not start
+  -NoModel         do not download the speech model (130 MB) and do not start
   -Uninstall       remove the program; your voices and the model are kept
 #>
 param([switch]$NoStart, [switch]$NoModel, [switch]$Uninstall)

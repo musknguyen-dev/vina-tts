@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
-use vina_engine::linear::Precision;
 use vina_tts::{audio, model, podcast, srt, voices, Denoise, Error, Library, Options, Result, Speech, Tts, Words};
 
 const MODERN: &str = "2026-07-28";
@@ -174,7 +173,7 @@ impl Server {
         }
         let (home, state) = (self.home.clone(), self.download.clone());
         std::thread::spawn(move || {
-            let done = model::pull(&home, Precision::I8, &mut |name, have, size| {
+            let done = model::pull(&home, None, &mut |name, have, size| {
                 let at = match size {
                     0 => "converting".into(),
                     _ => format!("{name} {}%", have * 100 / size),
@@ -247,8 +246,7 @@ impl Server {
     }
 }
 
-const WAIT: &str =
-    "The speech model (about 410 MB) is being downloaded, once. Tell the user, and try again in a minute.";
+const WAIT: &str = "The speech model (130 MB) is being downloaded, once. Tell the user, and try again in a minute.";
 
 type Answer = std::result::Result<Value, (i64, String, Option<Value>)>;
 

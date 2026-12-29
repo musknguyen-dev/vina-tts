@@ -14,8 +14,8 @@ Nghe thử: [kể chuyện](docs/samples/ke-chuyen.mp3) · [hai người nói ch
 
 | | **vina-tts** | VieNeu v3 Turbo | VieNeu v4 |
 |---|---|---|---|
-| Đọc 54 giây tiếng nói | **2,7 giây** | 27,7 giây | chưa đo |
-| Bộ nhớ cao nhất | **449 MB** | 972 MB | không dùng máy bạn |
+| Đọc 54 giây tiếng nói | **2,1 giây** | 27,7 giây | chưa đo |
+| Bộ nhớ cao nhất | **348 MB** | 972 MB | không dùng máy bạn |
 | Mở mô hình | **0,01 giây** | 5,7 giây | không cần |
 | Số từ nghe sai | 7,7% | 6,7% | chưa đo |
 | Cảm xúc trong văn bản | 5 sắc thái cho cả câu | **3 âm thanh** | **5 âm thanh** |
@@ -28,7 +28,7 @@ Nghe thử: [kể chuyện](docs/samples/ke-chuyen.mp3) · [hai người nói ch
 
 ## vina-tts-micro
 
-Phiên bản 0.2.0 có tên **vina-tts-micro**: mô hình đọc chỉ còn 96 MB thay cho 201 MB. Đoạn 54 giây ở trên khi đó mất 2,1 giây và 348 MB bộ nhớ. Tải mô hình nhỏ bằng `vina-tts pull --precision i4`; tên lệnh vẫn là `vina-tts`.
+Mô hình chuẩn từ phiên bản 0.2.0 là **vina-tts-micro**: trọng số VieNeu v3 Turbo được luyện thêm rồi nén 4 bit, chỉ 96 MB thay cho 201 MB. Trong bài thi 25 giọng, nó nghe rõ hơn hẳn so với mô hình gốc nén cùng cỡ (10,7% từ nghe sai so với 15,4%). Đã cài bản cũ thì chạy lại lệnh cài, hoặc `vina-tts pull`, để lên micro; mô hình bạn tự luyện vẫn được giữ. Bảng trên đo với micro, riêng số từ nghe sai đo với bản 0.1.0.
 
 ## Bắt đầu
 
@@ -44,7 +44,7 @@ macOS và Linux:
 curl -fsSL https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.sh | sh
 ```
 
-Chỉ một lệnh: vina-tts được dựng ngay trên máy bạn, mô hình được tải một lần (khoảng 410 MB), rồi trang web tự mở. Lần đầu mất vài phút. Không cần quyền quản trị, không cần cài gì trước trên Windows. Lần sau, mở vina-tts từ danh sách ứng dụng, hoặc:
+Chỉ một lệnh: vina-tts được dựng ngay trên máy bạn, mô hình được tải một lần (130 MB), rồi trang web tự mở. Lần đầu mất vài phút. Không cần quyền quản trị, không cần cài gì trước trên Windows. Lần sau, mở vina-tts từ danh sách ứng dụng, hoặc:
 
 ```sh
 vina-tts serve --open     # mở trang web trên máy bạn

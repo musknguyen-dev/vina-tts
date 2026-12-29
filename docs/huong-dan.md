@@ -33,7 +33,7 @@ Tùy chọn của bộ cài: `--no-start` không tự mở sau khi cài, `--no-m
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1))) -Uninstall
 ```
 
-Chạy lại lệnh cài để cập nhật. Gỡ chương trình không xóa mô hình và giọng của bạn trong `~/.vina-tts`.
+Chạy lại lệnh cài để cập nhật cả chương trình lẫn mô hình (`vina-tts pull` chỉ cập nhật mô hình). Mô hình bạn tự luyện không bị thay. Gỡ chương trình không xóa mô hình và giọng của bạn trong `~/.vina-tts`.
 
 Dùng từ điện thoại trong cùng mạng Wi-Fi: chạy `vina-tts serve --host 0.0.0.0 --api-key mat-khau`, rồi mở `http://ĐỊA-CHỈ-IP-CỦA-MÁY-TÍNH:8088`. Trình duyệt chỉ cho dùng micro qua HTTPS nên phần ghi âm không chạy theo cách này.
 

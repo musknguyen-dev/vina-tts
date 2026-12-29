@@ -33,7 +33,7 @@ Options: `--no-start` does not open it afterwards, `--no-model` leaves the model
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/musknguyen-dev/vina-tts/main/install.ps1))) -Uninstall
 ```
 
-Run the installer again to update. Removing the program keeps the model and your voices in `~/.vina-tts`.
+Run the installer again to update the program and the model (`vina-tts pull` updates only the model). A model you trained yourself is not replaced. Removing the program keeps the model and your voices in `~/.vina-tts`.
 
 From a phone in the same network: run `vina-tts serve --host 0.0.0.0 --api-key secret` and open `http://ADDRESS-OF-THE-COMPUTER:8088`. Browsers allow the microphone over HTTPS only, so recording does not work this way.
 
