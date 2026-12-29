@@ -114,9 +114,13 @@ class Net(nn.Module):
 
 
 def load(path, device):
+    """The network with the weights of a file, or with those given."""
     net = Net()
-    with safe_open(path, "pt") as f:
-        have = {k: f.get_tensor(k).float() for k in f.keys()}
+    if isinstance(path, dict):
+        have = {k: v.float() for k, v in path.items() if not k.startswith("heads.")}
+    else:
+        with safe_open(path, "pt") as f:
+            have = {k: f.get_tensor(k).float() for k in f.keys()}
     missing, unknown = net.load_state_dict(have, strict=False)
     assert not unknown and set(missing) == {"semantic_backbone.embed_tokens.weight"}, (missing, unknown)
     return net.to(device).requires_grad_(False)
