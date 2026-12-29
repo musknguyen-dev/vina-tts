@@ -260,8 +260,10 @@ impl SpeechModel {
             return;
         }
         {
+            let ends: Vec<usize> = live.iter().map(|u| u.pos).collect();
             let mut caches: Vec<&mut Cache> = live.iter_mut().map(|u| &mut u.cache).collect();
-            self.backbone.forward(pool, &mut x, &slots, &mut caches);
+            let last = |r: usize| slots[r].pos + 1 == ends[slots[r].cache];
+            self.backbone.forward(pool, &mut x, &slots, &mut caches, last);
         }
         for (r, s) in slots.iter().enumerate() {
             let u = &mut live[s.cache];
@@ -301,7 +303,7 @@ impl SpeechModel {
             }
             {
                 let mut caches: Vec<&mut Cache> = live.iter_mut().map(|u| &mut u.local).collect();
-                self.acoustic.forward(pool, &mut x, &slots, &mut caches);
+                self.acoustic.forward(pool, &mut x, &slots, &mut caches, |_| true);
             }
             if first {
                 normed
@@ -340,7 +342,7 @@ impl SpeechModel {
         let n = u.pending.len() / HIDDEN;
         let mut x = u.pending.clone();
         let slots: Vec<Slot> = (0..n).map(|pos| Slot { cache: 0, pos }).collect();
-        self.backbone.forward(pool, &mut x, &slots, &mut [&mut u.cache]);
+        self.backbone.forward(pool, &mut x, &slots, &mut [&mut u.cache], |_| true);
         let mut y = vec![0f32; x.len()];
         y.chunks_mut(HIDDEN).zip(x.chunks(HIDDEN)).for_each(|(y, x)| self.backbone_norm.apply(y, x));
         y

@@ -9,7 +9,7 @@ fn main() {
         (SpeechModel::load(&mut s, Precision::I8).unwrap(), Decoder::load(&mut s, Precision::F32).unwrap());
     let voice = Voice { speaker: vec![0.1; 192], reference: vec![[5; 16]; 60] };
     let ids: Vec<u32> = (0..120).map(|i| 50 + i % 300).collect();
-    for n in [1, 2, 4, 8] {
+    for n in [1, 2, 4, 8, 16] {
         let mut u: Vec<_> = (0..n).map(|i| tts.start(&ids, &voice, Sampling::default(), 60, i)).collect();
         let t = Instant::now();
         tts.step(&pool, &mut u.iter_mut().collect::<Vec<_>>(), usize::MAX);

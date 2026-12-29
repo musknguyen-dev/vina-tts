@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex, RwLock};
 use vina_engine::codec::SAMPLE_RATE;
 use vina_engine::dsp::{edge_silence, set_loudness, Stretcher};
 use vina_engine::enroll::{cosine, Denoise, Enrolled, Report};
-use vina_engine::pool::Pool;
 use vina_engine::sample::Sampling;
 use vina_engine::speech::Voice;
 use vina_engine::tone::{balance, correction, Finish};
@@ -192,9 +191,8 @@ impl Tts {
     /// `threads == 0` picks a number that suits this computer.
     pub fn with_threads(home: &Path, threads: usize) -> Result<Self> {
         let net = model::open_speech(home)?;
-        let pool = Pool::new(threads);
-        let threads = pool.threads();
-        let engine = Engine::new(pool, net, home.to_path_buf());
+        let engine = Engine::new(threads, net, home.to_path_buf());
+        let threads = engine.pool.threads();
         let (tx, rx) = channel();
         std::thread::Builder::new().name("vina-engine".into()).spawn(move || engine.run(rx))?;
         Ok(Self {

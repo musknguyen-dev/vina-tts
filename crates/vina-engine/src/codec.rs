@@ -124,7 +124,7 @@ impl Stage {
         let mut h = vec![0f32; n * HIDDEN];
         self.input.forward(pool, x, &mut h);
         let slots: Vec<Slot> = (0..n).map(|i| Slot { cache: 0, pos: pos + i }).collect();
-        self.stack.forward(pool, &mut h, &slots, &mut [cache]);
+        self.stack.forward(pool, &mut h, &slots, &mut [cache], |_| true);
         let mut y = vec![0f32; n * self.output.outputs];
         self.output.forward(pool, &h, &mut y);
         y

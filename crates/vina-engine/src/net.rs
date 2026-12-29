@@ -100,7 +100,17 @@ impl Stack {
 
     /// Advance: `x` holds one `hidden`-sized row per slot and is replaced by
     /// the output. Rows of the same sequence must have consecutive positions.
-    pub fn forward(&self, pool: &Pool, x: &mut [f32], slots: &[Slot], caches: &mut [&mut Cache]) {
+    ///
+    /// Rows for which `wanted` is false only have to leave their keys and
+    /// values behind; what `x` holds for them afterwards is unspecified.
+    pub fn forward(
+        &self,
+        pool: &Pool,
+        x: &mut [f32],
+        slots: &[Slot],
+        caches: &mut [&mut Cache],
+        wanted: impl Fn(usize) -> bool,
+    ) {
         let (n, h, d) = (slots.len(), self.hidden, self.head_dim);
         assert_eq!(x.len(), n * h);
         assert!(slots.iter().all(|s| s.cache < caches.len()));
@@ -115,17 +125,45 @@ impl Stack {
                 }
             }
         }
+        let stores: Vec<Store> = caches
+            .iter_mut()
+            .map(|c| Store { cap: c.cap, k: Shared2::new(&mut c.k), v: Shared2::new(&mut c.v) })
+            .collect();
+        let mut buffers = BUFFERS.take();
+        for li in 0..self.layers.len() {
+            // Later rows look at earlier ones and never the other way round, so
+            // a layer can take a long prompt in pieces that stay in the cache.
+            let chunk = (CHUNK / h).next_multiple_of(RUN);
+            for from in (0..n).step_by(chunk) {
+                let to = (from + chunk).min(n);
+                let angles = if angles.is_empty() { &[] } else { &angles[from * half..to * half] };
+                let wanted = li + 1 < self.layers.len() || (from..to).any(&wanted);
+                self.layer(pool, li, &mut x[from * h..to * h], &slots[from..to], angles, &stores, wanted, &mut buffers);
+            }
+        }
+        BUFFERS.set(buffers);
+    }
+
+    fn layer(
+        &self,
+        pool: &Pool,
+        li: usize,
+        x: &mut [f32],
+        slots: &[Slot],
+        angles: &[(f32, f32)],
+        stores: &[Store],
+        wanted: bool,
+        buffers: &mut Buffers,
+    ) {
+        let layer = &self.layers[li];
+        let (n, h, d) = (slots.len(), self.hidden, self.head_dim);
+        let half = d / 2;
         let (qn, kn) = (self.heads * d, self.kv_heads * d);
-        let ffn_width = self.layers.first().map_or(0, |l| match &l.ffn {
+        let width = qn + 2 * kn;
+        let ffn_width = match &layer.ffn {
             Ffn::Gated { gate_up, .. } => gate_up.outputs,
             Ffn::Gelu { up, .. } => up.outputs,
-        });
-        let mut normed = vec![0f32; n * h];
-        let mut qkv = vec![0f32; n * (qn + 2 * kn)];
-        let mut mixed = vec![0f32; n * qn];
-        let mut wide = vec![0f32; n * ffn_width];
-        let mut gated = Vec::new();
-        let mut add = vec![0f32; n * h];
+        };
         // Neighbouring rows of a sequence look at almost the same keys.
         let mut runs: Vec<(usize, usize)> = Vec::new();
         for (r, s) in slots.iter().enumerate() {
@@ -138,105 +176,155 @@ impl Stack {
                 _ => runs.push((r, 1)),
             }
         }
-        let caps: Vec<usize> = caches.iter().map(|c| c.cap).collect();
-        let stores: Vec<(Shared2<f32>, Shared2<f32>)> =
-            caches.iter_mut().map(|c| (Shared2::new(&mut c.k), Shared2::new(&mut c.v))).collect();
+        let normed = sized(&mut buffers.normed, n * h);
+        let add = sized(&mut buffers.add, n * h);
 
-        for (li, layer) in self.layers.iter().enumerate() {
-            // ---- attention
-            {
-                let (x, normed) = (&*x, Shared2::new(&mut normed));
-                // SAFETY (here and below): each row is handled by one task.
-                rows(pool, n, h, |r| layer.norm1.apply(unsafe { normed.slice(r * h, h) }, &x[r * h..][..h]));
-            }
-            layer.qkv.forward(pool, &normed, &mut qkv);
-            let width = qn + 2 * kn;
-            {
-                let qkv = Shared2::new(&mut qkv);
-                rows(pool, n, width * 2, |r| {
-                    let row = unsafe { qkv.slice(r * width, width) };
-                    let (q, rest) = row.split_at_mut(qn);
-                    let (k, v) = rest.split_at_mut(kn);
-                    if let Some((qw, kw)) = &layer.qk_norm {
-                        q.chunks_mut(d).for_each(|q| rms_norm_in_place(q, qw));
-                        k.chunks_mut(d).for_each(|k| rms_norm_in_place(k, kw));
-                    }
-                    if self.rope != Rope::None {
-                        let a = &angles[r * half..][..half];
-                        q.chunks_mut(d).chain(k.chunks_mut(d)).for_each(|x| rotate(x, a, self.rope));
-                    }
-                    let s = slots[r];
-                    let cap = caps[s.cache];
-                    assert!(self.window < usize::MAX || s.pos < cap, "sequence is longer than its cache");
-                    let at = s.pos % cap;
-                    for head in 0..self.kv_heads {
-                        let base = (li * self.kv_heads + head) * cap * d;
-                        // SAFETY: one row per position, and rings are sized so
-                        // that a step never wraps onto itself.
-                        unsafe {
-                            let col = stores[s.cache].0.at(base + at / 16 * 16 * d + at % 16);
-                            for (i, k) in k[head * d..][..d].iter().enumerate() {
-                                *col.add(i * 16) = *k;
-                            }
-                            stores[s.cache].1.slice(base + at * d, d).copy_from_slice(&v[head * d..][..d]);
-                        }
-                    }
-                });
-            }
-            {
-                let (qkv, out) = (&qkv, Shared2::new(&mut mixed));
-                let seen = slots.iter().map(|s| (s.pos + 1).min(self.window)).max().unwrap_or(0);
-                rows(pool, runs.len() * self.heads, seen * d * n / runs.len().max(1), |i| {
-                    let ((first, len), head) = (runs[i / self.heads], i % self.heads);
-                    let cache = slots[first].cache;
-                    let cap = caps[cache];
-                    let base = (li * self.kv_heads + head * self.kv_heads / self.heads) * cap * d;
-                    // SAFETY: all keys and values of this layer were written
-                    // before this region started and are only read here; each
-                    // row and head is written by one task.
-                    unsafe {
-                        let k = std::slice::from_raw_parts(stores[cache].0.at(base), cap * d);
-                        let v = std::slice::from_raw_parts(stores[cache].1.at(base), cap * d);
-                        let q = |r: usize| &qkv[(first + r) * width + head * d..][..d];
-                        let out = |r: usize| out.slice((first + r) * qn + head * d, d);
-                        attend(len, slots[first].pos, self.window, cap, q, k, v, out);
-                    }
-                });
-            }
-            layer.out.forward(pool, &mixed, &mut add);
-            add_rows(x, &add);
-
-            // ---- feed-forward
-            {
-                let (x, normed) = (&*x, Shared2::new(&mut normed));
-                rows(pool, n, h, |r| layer.norm2.apply(unsafe { normed.slice(r * h, h) }, &x[r * h..][..h]));
-            }
-            match &layer.ffn {
-                Ffn::Gelu { up, down } => {
-                    up.forward(pool, &normed, &mut wide);
-                    let w = Shared2::new(&mut wide);
-                    rows(pool, n, ffn_width * 4, |r| gelu(unsafe { w.slice(r * ffn_width, ffn_width) }));
-                    down.forward(pool, &wide, &mut add);
-                }
-                Ffn::Gated { gate_up, down } => {
-                    gate_up.forward(pool, &normed, &mut wide);
-                    let f = ffn_width / 2;
-                    gated.resize(n * f, 0f32);
-                    {
-                        let (wide, up) = (&wide, Shared2::new(&mut gated));
-                        rows(pool, n, f * 4, |r| {
-                            let (gate, u) = wide[r * ffn_width..][..ffn_width].split_at(f);
-                            let out = unsafe { up.slice(r * f, f) };
-                            out.copy_from_slice(u);
-                            silu_gate(out, gate);
-                        });
-                    }
-                    down.forward(pool, &gated, &mut add);
-                }
-            }
-            add_rows(x, &add);
+        // ---- attention
+        {
+            let (x, normed) = (&*x, Shared2::new(normed));
+            // SAFETY (here and below): each row is handled by one task.
+            rows(pool, n, h * 4, |r| layer.norm1.apply(unsafe { normed.slice(r * h, h) }, &x[r * h..][..h]));
         }
+        let qkv = sized(&mut buffers.wide, n * width);
+        layer.qkv.forward(pool, normed, qkv);
+        {
+            let qkv = Shared2::new(qkv);
+            // Sixteen neighbouring positions share cache lines in the store:
+            // in a prompt, one thread takes them all.
+            let group = if n >= 2 * RUN { RUN } else { 1 };
+            let each = |r: usize| {
+                let row = unsafe { qkv.slice(r * width, width) };
+                let (q, rest) = row.split_at_mut(qn);
+                let (k, v) = rest.split_at_mut(kn);
+                if let Some((qw, kw)) = &layer.qk_norm {
+                    q.chunks_mut(d).for_each(|q| rms_norm_in_place(q, qw));
+                    k.chunks_mut(d).for_each(|k| rms_norm_in_place(k, kw));
+                }
+                if self.rope != Rope::None {
+                    let a = &angles[r * half..][..half];
+                    q.chunks_mut(d).chain(k.chunks_mut(d)).for_each(|x| rotate(x, a, self.rope));
+                }
+                let s = slots[r];
+                let cap = stores[s.cache].cap;
+                assert!(self.window < usize::MAX || s.pos < cap, "sequence is longer than its cache");
+                let at = s.pos % cap;
+                for head in 0..self.kv_heads {
+                    let base = (li * self.kv_heads + head) * cap * d;
+                    // SAFETY: one row per position, and rings are sized so
+                    // that a step never wraps onto itself.
+                    unsafe {
+                        let col = stores[s.cache].k.at(base + at / 16 * 16 * d + at % 16);
+                        for (i, k) in k[head * d..][..d].iter().enumerate() {
+                            *col.add(i * 16) = *k;
+                        }
+                        stores[s.cache].v.slice(base + at * d, d).copy_from_slice(&v[head * d..][..d]);
+                    }
+                }
+            };
+            rows(pool, n.div_ceil(group), group * width * 8, |g| (g * group..n.min((g + 1) * group)).for_each(each));
+        }
+        if !wanted {
+            return;
+        }
+        let mixed = sized(&mut buffers.gated, n * qn);
+        {
+            let (qkv, out) = (&*qkv, Shared2::new(mixed));
+            let seen = slots.iter().map(|s| (s.pos + 1).min(self.window)).max().unwrap_or(0);
+            // Heads that share keys and values take their turn on them
+            // together: they come from memory once.
+            let share = self.heads / self.kv_heads;
+            rows(pool, runs.len() * self.kv_heads, share * seen * d * n / runs.len().max(1), |i| {
+                // Neighbouring tasks share a head and with it what is
+                // in the cache of the thread.
+                let ((first, len), kv) = (runs[i % runs.len()], i / runs.len());
+                let store = &stores[slots[first].cache];
+                let cap = store.cap;
+                let base = (li * self.kv_heads + kv) * cap * d;
+                // SAFETY: all keys and values of these rows were written
+                // before this region started and are only read here; each
+                // row and head is written by one task.
+                unsafe {
+                    let k = std::slice::from_raw_parts(store.k.at(base), cap * d);
+                    let v = std::slice::from_raw_parts(store.v.at(base), cap * d);
+                    let q = |head: usize, r: usize| &qkv[(first + r) * width + (kv * share + head) * d..][..d];
+                    let out = |head: usize, r: usize| out.slice((first + r) * qn + (kv * share + head) * d, d);
+                    attend(share, len, slots[first].pos, self.window, cap, q, k, v, out);
+                }
+            });
+        }
+        layer.out.forward(pool, mixed, add);
+        add_rows(x, add);
+
+        // ---- feed-forward
+        {
+            let (x, normed) = (&*x, Shared2::new(normed));
+            rows(pool, n, h * 4, |r| layer.norm2.apply(unsafe { normed.slice(r * h, h) }, &x[r * h..][..h]));
+        }
+        let wide = sized(&mut buffers.wide, n * ffn_width);
+        match &layer.ffn {
+            Ffn::Gelu { up, down } => {
+                up.forward(pool, normed, wide);
+                {
+                    let w = Shared2::new(wide);
+                    rows(pool, n, ffn_width * 4, |r| gelu(unsafe { w.slice(r * ffn_width, ffn_width) }));
+                }
+                down.forward(pool, wide, add);
+            }
+            Ffn::Gated { gate_up, down } => {
+                gate_up.forward(pool, normed, wide);
+                let f = ffn_width / 2;
+                let gated = sized(&mut buffers.gated, n * f);
+                {
+                    let (wide, up) = (&*wide, Shared2::new(gated));
+                    rows(pool, n, f * 4, |r| {
+                        let (gate, u) = wide[r * ffn_width..][..ffn_width].split_at(f);
+                        let out = unsafe { up.slice(r * f, f) };
+                        out.copy_from_slice(u);
+                        silu_gate(out, gate);
+                    });
+                }
+                down.forward(pool, gated, add);
+            }
+        }
+        add_rows(x, add);
     }
+}
+
+/// Values of a long prompt, in rows of `hidden`, that go through a layer
+/// together.
+const CHUNK: usize = 48 * 1024;
+
+/// The keys and values of one sequence, shared between threads.
+struct Store {
+    cap: usize,
+    k: Shared2<f32>,
+    v: Shared2<f32>,
+}
+
+/// Work space of a layer. Kept between calls: a step of the acoustic decoder
+/// takes less time than fetching and clearing fresh memory for it.
+#[derive(Default)]
+struct Buffers {
+    normed: Vec<f32>,
+    add: Vec<f32>,
+    /// Queries, keys and values, later the widened rows.
+    wide: Vec<f32>,
+    /// Attention results, later the gated rows.
+    gated: Vec<f32>,
+}
+
+thread_local! {
+    static BUFFERS: std::cell::Cell<Buffers> = const {
+        std::cell::Cell::new(Buffers { normed: Vec::new(), add: Vec::new(), wide: Vec::new(), gated: Vec::new() })
+    };
+}
+
+/// The first `len` values of a buffer, holding whatever was there before.
+fn sized(v: &mut Vec<f32>, len: usize) -> &mut [f32] {
+    if v.len() < len {
+        v.resize(len, 0.0);
+    }
+    &mut v[..len]
 }
 
 fn add_rows(x: &mut [f32], add: &[f32]) {
@@ -267,26 +355,28 @@ fn rope_is_halves(r: Rope) -> bool {
 }
 
 /// Attention of `n` consecutive queries, the first at position `pos`, each
-/// over itself and the `window - 1` positions before it.
+/// over itself and the `window - 1` positions before it, for `heads` heads
+/// that share their keys and values.
 ///
 /// Keys and values are visited in blocks that fit the L1 cache, all queries
 /// taking their turn on a block before the next one is touched.
 #[allow(clippy::too_many_arguments)]
 fn attend<'a>(
+    heads: usize,
     n: usize,
     pos: usize,
     window: usize,
     cap: usize,
-    q: impl Fn(usize) -> &'a [f32],
+    q: impl Fn(usize, usize) -> &'a [f32],
     k: &[f32],
     v: &[f32],
-    out: impl Fn(usize) -> &'a mut [f32],
+    out: impl Fn(usize, usize) -> &'a mut [f32],
 ) {
     thread_local! {
-        static SCORES: std::cell::RefCell<Vec<f32>> = const { std::cell::RefCell::new(Vec::new()) };
+        static SCORES: std::cell::RefCell<(Vec<f32>, Vec<f32>)> = const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
     }
     const BLOCK: usize = 64;
-    let d = q(0).len();
+    let d = q(0, 0).len();
     let range = |r: usize| ((pos + r + 1).saturating_sub(window), pos + r + 1);
     let lo = range(0).0 / 16 * 16;
     let hi = (pos + n).next_multiple_of(16);
@@ -301,32 +391,33 @@ fn attend<'a>(
         }
     };
     let span = hi - lo;
-    SCORES.with_borrow_mut(|scores| {
-        if scores.len() < n * span {
-            scores.resize(n * span, 0.0);
+    let each = || (0..heads).flat_map(|h| (0..n).map(move |r| (h, r, (h * n + r) * span)));
+    SCORES.with_borrow_mut(|(scores, norms)| {
+        if scores.len() < heads * n * span {
+            scores.resize(heads * n * span, 0.0);
         }
         let scale = 1.0 / (d as f32).sqrt();
         blocks(&mut |p, len| {
             let k = &k[p % cap * d..][..len * d];
-            for r in 0..n {
-                score(&mut scores[r * span + p - lo..][..len], q(r), k, scale);
+            for (h, r, row) in each() {
+                score(&mut scores[row + p - lo..][..len], q(h, r), k, scale);
             }
         });
-        let mut norm = [0f32; RUN];
-        for (r, norm) in norm.iter_mut().enumerate().take(n) {
+        norms.clear();
+        for (h, r, row) in each() {
             let (from, to) = range(r);
-            let s = &mut scores[r * span + from - lo..r * span + to - lo];
+            let s = &mut scores[row + from - lo..row + to - lo];
             let top = max(s);
-            *norm = 1.0 / exp_minus(s, top);
-            out(r).fill(0.0);
+            norms.push(1.0 / exp_minus(s, top));
+            out(h, r).fill(0.0);
         }
         blocks(&mut |p, len| {
-            for (r, norm) in norm.iter().enumerate().take(n) {
+            for ((h, r, row), norm) in each().zip(&*norms) {
                 let (from, to) = range(r);
                 let (a, b) = (from.max(p), to.min(p + len));
                 if a < b {
                     let at = p % cap + a - p;
-                    blend(out(r), &scores[r * span + a - lo..r * span + b - lo], &v[at * d..(at + b - a) * d], *norm);
+                    blend(out(h, r), &scores[row + a - lo..row + b - lo], &v[at * d..(at + b - a) * d], *norm);
                 }
             }
         });
@@ -398,5 +489,81 @@ pub fn combine(y: &mut [f32], x: &[f32], columns: &[f32]) {
     let n = y.len();
     for (x, c) in x.iter().zip(columns.chunks_exact(n)) {
         axpy(y, *x, c);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::linear::Precision;
+
+    fn noise(n: usize, seed: u32) -> Vec<f32> {
+        let mut s = seed.wrapping_mul(2_654_435_761) | 1;
+        (0..n)
+            .map(|_| {
+                s ^= s << 13;
+                s ^= s >> 17;
+                s ^= s << 5;
+                (s as f32 / u32::MAX as f32 - 0.5) * 0.3
+            })
+            .collect()
+    }
+
+    /// A prompt read in one go, in pieces, next to another one, or row by row
+    /// gives the same values, to the last bit.
+    #[test]
+    fn grouping_changes_nothing() {
+        const H: usize = 48;
+        let linear = |outputs: usize, inputs: usize, seed| {
+            Linear::new(&noise(outputs * inputs, seed), outputs, inputs, Precision::I8)
+        };
+        let layers = (0..2)
+            .map(|i| Layer {
+                norm1: Norm::Rms { w: vec![1.0; H], eps: 1e-6 },
+                qkv: linear(H + 2 * 16, H, 10 + i),
+                qk_norm: Some((vec![1.0; 8], vec![1.0; 8])),
+                out: linear(H, H, 20 + i),
+                norm2: Norm::Rms { w: vec![1.0; H], eps: 1e-6 },
+                ffn: Ffn::Gated { gate_up: linear(2 * 64, H, 30 + i), down: linear(H, 64, 40 + i) },
+            })
+            .collect();
+        let stack = Stack {
+            layers,
+            hidden: H,
+            heads: 6,
+            kv_heads: 2,
+            head_dim: 8,
+            rope: Rope::Halves(1e4),
+            window: usize::MAX,
+        };
+        let pool = Pool::new(4);
+        const N: usize = CHUNK / H + 100;
+        let input = noise(N * H, 1);
+        let run = |steps: &[usize]| {
+            let (mut a, mut b) = (stack.cache(N, 0), stack.cache(N, 0));
+            let (mut out, mut at) = (Vec::new(), 0);
+            for n in steps {
+                let rows = &input[at * H..(at + n) * H];
+                let mut x = [rows, rows].concat();
+                let slots: Vec<Slot> = (0..2 * n).map(|i| Slot { cache: i / n, pos: at + i % n }).collect();
+                stack.forward(&pool, &mut x, &slots, &mut [&mut a, &mut b], |_| true);
+                assert!(x[..n * H] == x[n * H..], "the same text next to itself");
+                out.extend_from_slice(&x[..n * H]);
+                at += n;
+            }
+            out
+        };
+        let whole = run(&[N]);
+        assert!(whole.iter().all(|v| v.is_finite()));
+        assert!(whole == run(&[70, 1, N - 71]));
+        let single = run(&vec![1; 90]);
+        assert!(whole[..90 * H] == single);
+
+        // Rows nobody asks for still leave their keys and values.
+        let mut cache = stack.cache(N, 0);
+        let mut x = input.clone();
+        let slots: Vec<Slot> = (0..N).map(|pos| Slot { cache: 0, pos }).collect();
+        stack.forward(&pool, &mut x, &slots, &mut [&mut cache], |r| r + 1 == N);
+        assert!(x[(N - 1) * H..] == whole[(N - 1) * H..]);
     }
 }

@@ -83,6 +83,9 @@ pub trait V8: Copy {
     /// `2^self` for integral lanes in `-126..=127`.
     unsafe fn exp2i(self) -> Self;
     unsafe fn sum(self) -> f32;
+    /// Round to the nearest integer and write 32 lanes as bytes, each offset by
+    /// `bias`. Lanes must lie in `-128..=127`.
+    unsafe fn store_bytes(v: [Self; 4], bias: u8, p: *mut u8);
 }
 
 #[derive(Clone, Copy)]
@@ -153,6 +156,14 @@ impl V8 for Plain {
     unsafe fn sum(self) -> f32 {
         self.0.iter().sum()
     }
+    #[inline(always)]
+    unsafe fn store_bytes(v: [Self; 4], bias: u8, p: *mut u8) {
+        for (k, v) in v.into_iter().enumerate() {
+            for (i, v) in v.round().0.into_iter().enumerate() {
+                *p.add(k * 8 + i) = (v as i32 as u8).wrapping_add(bias);
+            }
+        }
+    }
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -218,6 +229,15 @@ mod x86 {
             let h = _mm_add_ps(_mm256_castps256_ps128(self.0), _mm256_extractf128_ps::<1>(self.0));
             let h = _mm_add_ps(h, _mm_movehl_ps(h, h));
             _mm_cvtss_f32(_mm_add_ss(h, _mm_shuffle_ps::<1>(h, h)))
+        }
+        #[inline(always)]
+        unsafe fn store_bytes(v: [Self; 4], bias: u8, p: *mut u8) {
+            // The default rounding mode is to nearest, ties to even.
+            let [a, b, c, d] = v.map(|v| _mm256_cvtps_epi32(v.0));
+            let bytes = _mm256_packs_epi16(_mm256_packs_epi32(a, b), _mm256_packs_epi32(c, d));
+            // Packing works per 128-bit half; put the groups of four in order.
+            let bytes = _mm256_permutevar8x32_epi32(bytes, _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7));
+            _mm256_storeu_si256(p.cast(), _mm256_add_epi8(bytes, _mm256_set1_epi8(bias as i8)));
         }
     }
 }
@@ -292,6 +312,14 @@ mod arm {
         #[inline(always)]
         unsafe fn sum(self) -> f32 {
             vaddvq_f32(vaddq_f32(self.0, self.1))
+        }
+        #[inline(always)]
+        unsafe fn store_bytes(v: [Self; 4], bias: u8, p: *mut u8) {
+            let half = |v: Self| vcombine_s16(vqmovn_s32(vcvtnq_s32_f32(v.0)), vqmovn_s32(vcvtnq_s32_f32(v.1)));
+            for k in 0..2 {
+                let bytes = vcombine_s8(vqmovn_s16(half(v[k * 2])), vqmovn_s16(half(v[k * 2 + 1])));
+                vst1q_u8(p.add(k * 16), vaddq_u8(vreinterpretq_u8_s8(bytes), vdupq_n_u8(bias)));
+            }
         }
     }
 }

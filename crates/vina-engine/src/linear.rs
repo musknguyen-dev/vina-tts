@@ -19,8 +19,13 @@ const NR: usize = 16;
 const BLOCK: usize = 128;
 /// Scales and offset corrections in front of each block.
 const HEAD: usize = NR * 8;
+/// Enough rows to reuse a panel, few enough for the inputs to stay in L1/L2.
+const ROWS: usize = 24;
 /// Multiply-adds worth handing to another thread.
 const GRAIN: usize = 48 * 1024;
+/// Most tasks per thread. Efficiency cores are several times slower than
+/// performance cores: small tasks keep the last one from holding all up.
+const TASKS: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Precision {
@@ -108,18 +113,17 @@ impl Linear {
         forward_all(pool, &mut [Job { w: self, x, y }]);
     }
 
-    /// Panels `from..to` for all rows.
+    /// Panels `from..to` for some rows.
     ///
     /// # Safety
-    /// `y` must be valid for `n * outputs` values; only the columns of these
+    /// `x` and `y` must be valid up to the last row; only the columns of these
     /// panels are written.
-    unsafe fn panels(&self, x: Input, n: usize, y: *mut f32, from: usize, to: usize) {
+    unsafe fn panels(&self, x: Input, all: std::ops::Range<usize>, y: *mut f32, from: usize, to: usize) {
         let size = panel_bytes(self.precision, self.inputs);
         let base = self.data.as_slice::<u8>().as_ptr();
-        // Enough rows to reuse a panel, few enough for the inputs to stay in L1/L2.
-        let block = if n > 48 { 24 } else { n.max(1) };
-        for first in (0..n).step_by(block) {
-            let rows = block.min(n - first);
+        let block = if all.len() > 2 * ROWS { ROWS } else { all.len().max(1) };
+        for first in all.clone().step_by(block) {
+            let rows = block.min(all.end - first);
             let mut p = from;
             while p < to {
                 let wide = match (x, rows) {
@@ -148,8 +152,15 @@ impl Linear {
                             took
                         }
                         Input::I8 { q, stride, scale, blocks } => {
-                            let took = if wide > 1 { left.min(2) } else { left.min(4) };
-                            let took = if wide == 4 { 1 } else { took };
+                            // Six rows keep both multipliers busy; avoid leaving a
+                            // short rest that cannot.
+                            let took = match (wide, left) {
+                                (4, _) => 1,
+                                (2, _) => left.min(2),
+                                (_, 7 | 8) => 4,
+                                (_, 9) => 5,
+                                _ => left.min(6),
+                            };
                             i8_kernel(
                                 base.add(p * size),
                                 size,
@@ -208,7 +219,7 @@ pub fn forward_all(pool: &Pool, jobs: &mut [Job]) {
         w: &'a Linear,
         x: Input,
         y: Shared2<f32>,
-        n: usize,
+        rows: std::ops::Range<usize>,
         from: usize,
         to: usize,
     }
@@ -229,22 +240,33 @@ pub fn forward_all(pool: &Pool, jobs: &mut [Job]) {
         };
         let panels = j.w.outputs.div_ceil(NR);
         let work = n * j.w.inputs * j.w.outputs;
-        // Multiples of four panels let the single-row kernel run at full width.
-        let step = panels.div_ceil((work / GRAIN).clamp(1, pool.threads() * 3)).next_multiple_of(4);
+        let tasks = (work / GRAIN).clamp(1, pool.threads() * TASKS);
+        // The kernels for one and two rows want several panels at a time.
+        let wide = match n {
+            0 | 1 => 4,
+            2 => 2,
+            _ => 1,
+        };
+        let step = panels.div_ceil(tasks).next_multiple_of(wide);
+        // Matrices with few outputs are cut between rows as well.
+        let row_step = n.div_ceil(tasks.div_ceil(panels.div_ceil(step))).next_multiple_of(ROWS).min(n.max(1));
         let y = Shared2::new(j.y);
-        parts.extend((0..panels).step_by(step).map(|from| Part {
-            w: j.w,
-            x,
-            y,
-            n,
-            from,
-            to: (from + step).min(panels),
-        }));
+        for from in (0..panels).step_by(step) {
+            let to = (from + step).min(panels);
+            parts.extend((0..n).step_by(row_step).map(|first| Part {
+                w: j.w,
+                x,
+                y,
+                rows: first..(first + row_step).min(n),
+                from,
+                to,
+            }));
+        }
     }
     pool.run(parts.len(), |i| {
         let p = &parts[i];
-        // SAFETY: shapes were checked above and parts cover disjoint columns.
-        unsafe { p.w.panels(p.x, p.n, p.y.at(0), p.from, p.to) }
+        // SAFETY: shapes were checked above and parts cover disjoint blocks.
+        unsafe { p.w.panels(p.x, p.rows.clone(), p.y.at(0), p.from, p.to) }
     });
 }
 
@@ -300,7 +322,7 @@ impl Quantised {
         let bias = if Isa::detect() == Isa::AvxVnni { 128 } else { 0 };
         let mut out = Self { q: vec![bias; n * stride], scale: vec![0.0; n * blocks], stride, blocks };
         let (q, scale) = (Shared2::new(&mut out.q), Shared2::new(&mut out.scale));
-        let tasks = if n * inputs > 64 * 1024 { n.min(pool.threads() * 2) } else { 1 };
+        let tasks = (n * inputs / (8 * 1024)).clamp(1, pool.threads() * 2).min(n.max(1));
         pool.run(tasks, |t| {
             for r in n * t / tasks..n * (t + 1) / tasks {
                 // SAFETY: every row belongs to exactly one task.
@@ -320,22 +342,35 @@ impl Quantised {
 
 #[inline(always)]
 unsafe fn quantise_imp<V: V8>(x: &[f32], q: &mut [u8], bias: u8) -> f32 {
-    let mut max = 0f32;
-    for v in x {
-        max = max.max(v.abs());
+    assert_eq!(x.len(), q.len());
+    let whole = x.len() / 32 * 32;
+    let zero = V::splat(0.0);
+    let load = |p: *const f32| [V::load(p), V::load(p.add(8)), V::load(p.add(16)), V::load(p.add(24))];
+    let mut top = [zero; 4];
+    for i in (0..whole).step_by(32) {
+        let v = load(x.as_ptr().add(i));
+        for (top, v) in top.iter_mut().zip(v) {
+            *top = v.max(zero.sub(v)).max(*top);
+        }
     }
+    let mut lanes = [0f32; 8];
+    top[0].max(top[1]).max(top[2].max(top[3])).store(lanes.as_mut_ptr());
+    let max = lanes.iter().copied().chain(x[whole..].iter().map(|v| v.abs())).fold(0f32, f32::max);
     if !(max > 0.0 && max.is_finite()) {
         q.fill(bias);
         return 0.0;
     }
     let inv = V::splat(127.0 / max);
-    let mut lanes = [0f32; 8];
-    for (x, q) in x.chunks(8).zip(q.chunks_mut(8)) {
-        lanes[..x.len()].copy_from_slice(x);
-        V::load(lanes.as_ptr()).mul(inv).round().store(lanes.as_mut_ptr());
-        for (q, v) in q.iter_mut().zip(&lanes) {
-            *q = (*v as i32 as u8).wrapping_add(bias);
-        }
+    let scaled = |v: [V; 4]| [v[0].mul(inv), v[1].mul(inv), v[2].mul(inv), v[3].mul(inv)];
+    for i in (0..whole).step_by(32) {
+        V::store_bytes(scaled(load(x.as_ptr().add(i))), bias, q.as_mut_ptr().add(i));
+    }
+    if whole < x.len() {
+        let (mut rest, mut bytes) = ([0f32; 32], [0u8; 32]);
+        rest[..x.len() - whole].copy_from_slice(&x[whole..]);
+        V::store_bytes(scaled(load(rest.as_ptr())), bias, bytes.as_mut_ptr());
+        let len = x.len() - whole;
+        q[whole..].copy_from_slice(&bytes[..len]);
     }
     max / 127.0
 }
@@ -404,6 +439,8 @@ unsafe fn i8_dispatch<D: Dot>(
         (2, 2) => i8_tile::<D, 2, 2>(w, panel, inputs, q, stride, scale, blocks, out),
         (3, 1) => i8_tile::<D, 3, 1>(w, panel, inputs, q, stride, scale, blocks, out),
         (4, 1) => i8_tile::<D, 4, 1>(w, panel, inputs, q, stride, scale, blocks, out),
+        (5, 1) => i8_tile::<D, 5, 1>(w, panel, inputs, q, stride, scale, blocks, out),
+        (6, 1) => i8_tile::<D, 6, 1>(w, panel, inputs, q, stride, scale, blocks, out),
         _ => unreachable!("no {rows}x{wide} tile"),
     }
 }
@@ -636,6 +673,45 @@ mod tests {
                 assert!(rel < tolerance, "{precision:?} {n}x{inputs}x{outputs}: {rel}");
             }
         }
+    }
+
+    /// What is spoken must not depend on what else is: neither on the rows
+    /// computed along with one, nor on how the work is shared out.
+    #[test]
+    fn a_row_does_not_depend_on_its_neighbours() {
+        for (inputs, outputs) in [(768, 256), (100, 1030)] {
+            for precision in [Precision::F32, Precision::I8] {
+                let l = Linear::new(&noise(inputs * outputs, 3), outputs, inputs, precision);
+                let x = noise(75 * inputs, 5);
+                let mut alone = vec![0f32; 75 * outputs];
+                let one = Pool::new(1);
+                x.chunks(inputs).zip(alone.chunks_mut(outputs)).for_each(|(x, y)| l.forward(&one, x, y));
+                let pool = Pool::new(5);
+                for n in [2, 3, 5, 6, 7, 8, 9, 10, 11, 16, 24, 48, 49, 75] {
+                    let mut y = vec![0f32; n * outputs];
+                    l.forward(&pool, &x[..n * inputs], &mut y);
+                    assert!(y == alone[..n * outputs], "{precision:?} {n}x{inputs}x{outputs}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn activations_are_rounded_to_even() {
+        for bias in [0u8, 128] {
+            for n in [1, 31, 32, 128, 101] {
+                let mut x: Vec<f32> = (0..n).map(|i| (i * 37 % 255) as f32 / 2.0 - 63.0).collect();
+                x[n / 2] = -127.0;
+                let mut q = vec![0u8; n];
+                assert_eq!(quantise(&x, &mut q, bias), 1.0);
+                for (x, q) in x.iter().zip(&q) {
+                    assert_eq!(q.wrapping_sub(bias) as i8 as f32, x.round_ties_even(), "{x}");
+                }
+            }
+        }
+        let mut q = [7u8; 40];
+        assert_eq!(quantise(&[0.0; 40], &mut q, 128), 0.0);
+        assert_eq!(q, [128; 40]);
     }
 
     /// Every input and weight at full scale: the case where 8-bit kernels that
