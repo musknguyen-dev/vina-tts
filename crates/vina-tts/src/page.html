@@ -74,7 +74,7 @@ audio{width:100%;margin-top:14px;display:block}
 <header><h1>vina-tts</h1><button id="lang" type="button">English</button></header>
 <section>
   <div class="card">
-    <div class="pickrow"><label for="sample" data-t="sample"></label><select id="sample"></select><button id="pause" type="button" data-t="pause"></button></div>
+    <div class="pickrow"><label for="sample" data-t="sample"></label><select id="sample"></select><button id="pause" type="button" data-t="pause"></button><select id="mood"></select></div>
     <textarea id="text" aria-label="Văn bản" data-l="text" spellcheck="false">Xin chào! Đây là giọng đọc tiếng Việt của vina-tts. Bạn hãy sửa đoạn này, chọn một giọng rồi bấm Đọc.</textarea>
     <label style="display:block;margin-top:8px"><input type="checkbox" id="podcast"> <span data-t="podcast"></span></label>
     <p class="note" id="podcastNote" data-t="podcastNote" hidden></p>
@@ -158,7 +158,7 @@ audio{width:100%;margin-top:14px;display:block}
 <script>
 const T={
 vi:{mirror:"Nói trực tiếp, ra giọng khác",mirrorNote:"Chọn tối đa 3 giọng, bật micro rồi cứ nói. Mỗi khi bạn ngắt hơi, cụm vừa nói phát ra ngay bằng các giọng đã chọn, cùng lúc. Để biết bạn nói gì, trang dùng bộ nhận dạng của trình duyệt; với Chrome và Edge, tiếng nói được gửi tới máy chủ của Google hoặc Microsoft. Muốn không gửi gì ra ngoài, hãy đánh dấu ô đọc theo đoạn bên dưới.",talk:"Bật micro",quiet:"Tắt micro",late:a=>`Đang nghe. Giọng mới ra sau khi bạn ngắt ${a} giây.`,noEar:"Trình duyệt chưa nhận dạng được lời nói. Hãy tắt micro ở thẻ khác nếu đang bật, dùng Chrome, hoặc đánh dấu ô đọc theo đoạn ở khung trên.",reading:"Tôi đọc từng câu ở khung phía trên, nghỉ giữa các câu (không cần nhận dạng, không gửi gì ra ngoài)",heard:"Lời nhận được, sửa lại nếu sai",remake:"Tạo lại cả đoạn để tải về",noVoice:"Không dùng",nothing:"Chưa nghe ra lời. Hãy gõ lại câu bạn vừa nói rồi bấm nút tạo lại.",pickOne:"Hãy chọn ít nhất một giọng.",outDone:a=>`Xong trong ${a} giây.`,listening:"Đang nghe",
-sample:"Đoạn mẫu",choose:"Chọn một đoạn để nghe thử",short:"Ngắn",long:"Dài",podcast:"Podcast: các giọng trò chuyện tự nhiên",podcastNote:"Mỗi người một dòng, bắt đầu bằng @Tên giọng: . Viết (dạ) trong ngoặc để đệm lời khi người kia đang nói, và kết thúc câu bằng -- để người sau chen ngang.",pause:"Chèn nghỉ 1 giây",
+sample:"Đoạn mẫu",choose:"Chọn một đoạn để nghe thử",short:"Ngắn",long:"Dài",podcast:"Podcast: các giọng trò chuyện tự nhiên",podcastNote:"Mỗi người một dòng, bắt đầu bằng @Tên giọng: . Viết (dạ) trong ngoặc để đệm lời khi người kia đang nói, và kết thúc câu bằng -- để người sau chen ngang.",pause:"Chèn nghỉ 1 giây",mood:"Cảm xúc",moods:["Vui","Buồn","Giận","Ngạc nhiên","Dịu dàng","Bình thường"],
 teach:"Cách đọc riêng cho từ",teachNote:"Dùng cho tên riêng, từ viết tắt hoặc ký hiệu. Ví dụ: TP.HCM, đọc là thành phố Hồ Chí Minh.",word:"Từ hoặc ký hiệu",reads:"Đọc là",save2:"Lưu cách đọc",needWord:"Hãy nhập từ và cách đọc.",saved:n=>`Đã lưu cách đọc ${n}.`,
 text:"Văn bản",speak:"Đọc",stop:"Dừng",speed:"Tốc độ",save:"Tải WAV",srt:"Tải phụ đề",again:"Đọc kiểu khác",wrong:"Báo đọc sai",wrongAsk:"Bôi đen câu đọc sai trong ô văn bản rồi bấm Báo đọc sai.",wrongDone:"Đã lưu vào danh sách luyện tập.",voice:"Giọng đọc",find:"Tìm tên, vùng, phong cách",
 clone:"Thêm giọng của bạn",cloneNote:"Thu âm 10 đến 30 giây ở nơi yên tĩnh, một người nói. Bạn có thể đọc đoạn này:",script:"Sáng nay trời trong và mát. Tôi pha một tách trà, mở cửa sổ và nghe tiếng chim hót ngoài vườn. Có những ngày bình thường như thế, mà nhớ rất lâu. Bạn thì sao, hôm nay bạn thấy thế nào?",record:"Thu âm",finish:a=>`Dừng thu (${a} giây)`,pick:"Chọn tệp",took:a=>`Bản thu ${a} giây. Nghe lại trước khi tạo giọng.`,noMic:"Không mở được micro. Hãy cho phép trình duyệt dùng micro, hoặc chọn tệp.",
@@ -167,7 +167,7 @@ making:"Đang tạo…",done:(a,b,c)=>`${a} giây tiếng nói, tạo trong ${b}
 needFile:"Cần tên giọng, bản ghi và xác nhận đồng ý.",learning:"Đang học giọng…",ready:n=>`Đã thêm giọng ${n}.`,drop:"Xóa",sure:n=>`Xóa giọng ${n}?`,none:"Không có giọng phù hợp.",down:"Không kết nối được với máy chủ.",
 needKey:"Hãy nhập đúng mật khẩu của trang này.",male:"Nam",female:"Nữ",north:"miền Bắc",central:"miền Trung",south:"miền Nam",natural:"tự nhiên",story:"kể chuyện",news:"tin tức",own:"của bạn",other:"English"},
 en:{mirror:"Speak live in another voice",mirrorNote:"Choose up to 3 voices, turn the microphone on and talk. Whenever you pause, what you have just said is heard in the chosen voices, all at once. To know what you said, the page uses the speech recognition of the browser; in Chrome and Edge the sound is sent to servers of Google or Microsoft. To send nothing, tick the box for reading the text above.",talk:"Microphone on",quiet:"Microphone off",late:a=>`Listening. The new voice came ${a} s after you paused.`,noEar:"The browser does not recognise speech right now. Turn off the microphone in other tabs, use Chrome, or tick the box for reading the text above.",reading:"I read the text in the box above, pausing after every sentence (nothing to recognise, nothing is sent)",heard:"What was heard, correct it if needed",remake:"Make it again as files",noVoice:"Not used",nothing:"No words were recognised. Type what you said and press the button below.",pickOne:"Choose at least one voice.",outDone:a=>`Done in ${a} s.`,listening:"Listening",
-sample:"Example",choose:"Choose a text to listen to",short:"Short",long:"Long",podcast:"Podcast: the voices talk with each other",podcastNote:"One line per person, starting with @Voice name: . Put (dạ) in round brackets to say it while the other one speaks, and end a line with -- to be interrupted.",pause:"Insert 1 s pause",
+sample:"Example",choose:"Choose a text to listen to",short:"Short",long:"Long",podcast:"Podcast: the voices talk with each other",podcastNote:"One line per person, starting with @Voice name: . Put (dạ) in round brackets to say it while the other one speaks, and end a line with -- to be interrupted.",pause:"Insert 1 s pause",mood:"Mood",moods:["Happy","Sad","Angry","Surprised","Gentle","Neutral"],
 teach:"How to read a word",teachNote:"For names, abbreviations or symbols. For example: TP.HCM, read as thành phố Hồ Chí Minh.",word:"Word or symbol",reads:"Read as",save2:"Save",needWord:"Enter the word and how it is read.",saved:n=>`Saved how ${n} is read.`,
 text:"Text",speak:"Speak",stop:"Stop",speed:"Speed",save:"Download WAV",srt:"Download subtitles",again:"Another reading",wrong:"Report a mistake",wrongAsk:"Select the badly read sentence in the text box, then press Report a mistake.",wrongDone:"Added to the practice list.",voice:"Voice",find:"Search name, region, style",
 clone:"Add your own voice",cloneNote:"Record 10 to 30 seconds of one speaker in a quiet place. You can read this:",script:"Sáng nay trời trong và mát. Tôi pha một tách trà, mở cửa sổ và nghe tiếng chim hót ngoài vườn. Có những ngày bình thường như thế, mà nhớ rất lâu. Bạn thì sao, hôm nay bạn thấy thế nào?",record:"Record",finish:a=>`Stop (${a} s)`,pick:"Choose a file",took:a=>`${a} s recorded. Listen to it before creating the voice.`,noMic:"The microphone could not be opened. Allow it in the browser, or choose a file.",
@@ -192,6 +192,7 @@ function words(){
   $("lang").textContent=t("other");samples();three();if(!talk)$("talk").textContent=t("talk");if(!mic)$("rec").textContent=t("record");$("speedv").textContent=num(+$("speed").value,2);list();
 }
 function samples(){
+  const m=$("mood");m.textContent="";m.setAttribute("aria-label",t("mood"));m.append(new Option(t("mood"),""));t("moods").forEach((x,i)=>m.append(new Option(x,MOODS[i])));
   const e=$("sample");e.textContent="";e.append(new Option(t("choose"),""));
   for(const k in SAMPLES){const g=document.createElement("optgroup");g.label=t(k);SAMPLES[k].forEach((x,i)=>g.append(new Option(x[0],k+i)));e.append(g)}
 }
@@ -203,6 +204,12 @@ function put(s,from,to){
 $("pause").onclick=()=>{
   const e=$("text"),v=e.value,at=e.selectionEnd;
   put((at&&!/\s/.test(v[at-1])?" ":"")+"[nghỉ 1s]"+(/^[\s.,!?]/.test(v.slice(at))?"":" "),at,at);
+};
+// In front of the marked text, or where the cursor is.
+const MOODS=["vui","buồn","giận","ngạc nhiên","dịu dàng","bình thường"];
+$("mood").onchange=()=>{
+  const e=$("text"),v=e.value,at=e.selectionStart,to=e.selectionEnd,m=$("mood").value;$("mood").value="";if(!m)return;
+  put((at&&!/\s/.test(v[at-1])?" ":"")+`[${m}] `+(to>at?v.slice(at,to).trim()+(/^\s*(\n|$)/.test(v.slice(to))?"":" [bình thường]"+(/^\s/.test(v.slice(to))?"":" ")):""),at,to);
 };
 $("sample").onchange=()=>{const k=$("sample").value;if(!k)return;stop();const x=SAMPLES[k.startsWith("long")?"long":"short"][+k.match(/\d+$/)[0]];put(x[1],0,$("text").value.length);talkOn(x[2]===1);$("text").scrollTop=0;seed=0;speak()};
 // How the user wants certain words to be read.

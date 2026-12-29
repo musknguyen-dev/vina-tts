@@ -2,8 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## 0.2.0 (2026-12-29)
+## 0.2.0, "vina-tts-micro" (2026-12-29)
 
+- Moods: `[vui]`, `[buồn]`, `[giận]`, `[ngạc nhiên]` and `[dịu dàng]` (or their English
+  names) in front of a sentence, `--mood`, `"mood"` in the API and a list on the page. The
+  network speaks them itself, the sound is not processed. Without a mark nothing changes.
 - Faster, with the same sound to the last sample: long texts about 1.8 times, single
   sentences about 1.2 times, on an Intel Core i5-14400. Eight people can listen at
   once without gaps where there were some before. Long texts take a little more memory.

@@ -22,7 +22,8 @@ const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05
 const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
 const INSTRUCTIONS: &str = "Reads Vietnamese text aloud on this computer, offline. Call list_voices to choose a \
     voice. Numbers, dates and abbreviations are read correctly as they are, so do not spell them out. [nghỉ 1s] in \
-    the text is a pause. In a script, a line that starts with @Voice name: is read by that voice.";
+    the text is a pause; [vui], [buồn], [giận], [ngạc nhiên] and [dịu dàng] make what follows in the line happy, sad, \
+    angry, surprised or gentle. In a script, a line that starts with @Voice name: is read by that voice.";
 const BAD_REQUEST: i64 = -32600;
 const NO_METHOD: i64 = -32601;
 const BAD_PARAMS: i64 = -32602;

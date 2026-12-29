@@ -74,3 +74,36 @@ fn mistakes_show_before_the_first_sound() {
     assert!(tts.stream(" \n ", &Options::default(), nothing).is_err());
     assert!(tts.stream("Xin chào.", &Options { voice: "không có".into(), ..Default::default() }, nothing).is_err());
 }
+
+#[test]
+fn moods_change_what_follows_them() {
+    let Some(tts) = open() else { return };
+    let speak = |script: &str, o: &Options| tts.speak(script, o).unwrap();
+    let o = Options::default();
+    let plain = speak("Hôm nay trời đẹp, chúng ta đi chơi nhé.", &o);
+    let sad = speak("[buồn] Hôm nay trời đẹp, chúng ta đi chơi nhé.", &o);
+    assert_ne!(plain.samples, sad.samples);
+    assert_eq!(sad.segments[0].text, "Hôm nay trời đẹp, chúng ta đi chơi nhé.");
+    // The same by option, and a mark goes before the option.
+    let by_option = Options { mood: Some("sad".into()), ..o.clone() };
+    assert_eq!(speak("Hôm nay trời đẹp, chúng ta đi chơi nhé.", &by_option).samples, sad.samples);
+    assert_eq!(speak("[bình thường] Hôm nay trời đẹp, chúng ta đi chơi nhé.", &by_option).samples, plain.samples);
+    assert!(tts.speak("Xin chào.", &Options { mood: Some("đói".into()), ..o.clone() }).is_err());
+
+    // A mood ends with its line, and pauses in front of a mark are kept.
+    let script = "Mẹ ơi, con về rồi đây ạ. [nghỉ 1s] [vui] Con đỗ đại học rồi mẹ ơi! [bình thường] Mẹ ngồi xuống đi.\n[buồn] Giá mà bố còn sống nhỉ.\nCả nhà cùng ngồi lại.";
+    let all = speak(script, &o);
+    let said: Vec<&str> = all.segments.iter().map(|s| s.text.as_str()).collect();
+    let right = [
+        "Mẹ ơi, con về rồi đây ạ.",
+        "Con đỗ đại học rồi mẹ ơi!",
+        "Mẹ ngồi xuống đi.",
+        "Giá mà bố còn sống nhỉ.",
+        "Cả nhà cùng ngồi lại.",
+    ];
+    assert_eq!(said, right);
+    let gap = |i: usize| all.segments[i + 1].start - all.segments[i].end;
+    assert!(gap(0) > 0.95 && gap(1) < 0.75 && gap(2) > 0.6, "{} {} {}", gap(0), gap(1), gap(2));
+    let first = "[nghỉ 1s] [giận] Ai cho con thức khuya như thế hả?";
+    assert_eq!(speak(first, &o).segments.len(), 1);
+}

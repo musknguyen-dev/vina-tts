@@ -108,7 +108,7 @@ impl VoiceInfo {
             style: s("style"),
             aliases: aliases.collect(),
             tone,
-            ..Self::new(&s("name"), Voice { speaker, reference })?
+            ..Self::new(&s("name"), Voice { speaker, reference, lean: Vec::new() })?
         })
     }
 
@@ -154,7 +154,7 @@ pub fn blend(name: &str, parts: &[(VoiceInfo, f32)]) -> Result<VoiceInfo> {
         tone: parts.iter().any(|p| p.0.tone.is_some()).then(|| {
             std::array::from_fn(|b| parts.iter().map(|p| p.0.tone.unwrap_or([0.0; BANDS])[b] * p.1 / total).sum())
         }),
-        ..VoiceInfo::new(name, Voice { speaker, reference: lead.voice.reference.clone() })?
+        ..VoiceInfo::new(name, Voice { speaker, reference: lead.voice.reference.clone(), lean: Vec::new() })?
     })
 }
 

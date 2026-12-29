@@ -347,11 +347,11 @@ impl Enroller {
         if denoise {
             let clean = self.denoise(pool, &x[a..b], rate)?;
             target = self.speaker(pool, &clean, DENOISER_RATE)?;
-            voices.push(Voice { speaker: target.clone(), reference: encode(&clean, DENOISER_RATE) });
+            voices.push(Voice { speaker: target.clone(), reference: encode(&clean, DENOISER_RATE), lean: Vec::new() });
             pieces.truncate(if only { 0 } else { 1 });
         }
         for (a, b) in &pieces {
-            voices.push(Voice { speaker: raw.clone(), reference: encode(&x[*a..*b], rate) });
+            voices.push(Voice { speaker: raw.clone(), reference: encode(&x[*a..*b], rate), lean: Vec::new() });
         }
         Ok(Enrolled {
             voices,

@@ -28,6 +28,8 @@ pub type Frame = [u16; CODEBOOKS];
 pub struct Voice {
     pub speaker: Vec<f32>,
     pub reference: Vec<Frame>,
+    /// Added to what the network makes of the speaker: a mood. May be empty.
+    pub lean: Vec<f32>,
 }
 
 pub struct SpeechModel {
@@ -219,6 +221,7 @@ impl SpeechModel {
             .collect();
         let mut y = vec![0f32; HIDDEN];
         self.speaker_norm.apply(&mut y, &x);
+        y.iter_mut().zip(&voice.lean).for_each(|(y, l)| *y += l);
         y
     }
 

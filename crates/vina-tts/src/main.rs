@@ -36,6 +36,7 @@ USAGE
 SPEECH OPTIONS
   -o, --output FILE      .wav; .mp3 .opus .aac .flac need ffmpeg; - for stdout
   -v, --voice NAME       voice to use (default: Hải Đăng)
+      --mood NAME        vui, buồn, giận, ngạc nhiên or dịu dàng
   -s, --speed N          0.5 to 2.5, same pitch (default: 1)
       --srt FILE         also write subtitles (.srt or .vtt)
       --lufs N           loudness, e.g. -14 for video platforms (default: -16)
@@ -59,6 +60,8 @@ GENERAL
 
 In a script, a line that starts with @Name: is read by that voice.
 [nghỉ 1.5s] is a pause.
+[vui], [buồn], [giận], [ngạc nhiên], [dịu dàng] set the mood up to the next
+mark or the end of the line; [bình thường] ends it.
 The model and your voices are kept in ~/.vina-tts, or in $VINA_HOME.
 ";
 
@@ -98,7 +101,7 @@ fn parse() -> std::result::Result<Option<(String, Args)>, lexopt::Error> {
         match arg {
             Short('h') | Long("help") => return Ok(None),
             Short('V') | Long("version") => {
-                println!("vina-tts {}", env!("CARGO_PKG_VERSION"));
+                println!("vina-tts {} (vina-tts-micro)", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
             }
             Value(v) if command.is_none() => command = Some(v.string()?),
@@ -106,6 +109,7 @@ fn parse() -> std::result::Result<Option<(String, Args)>, lexopt::Error> {
             Short('f') | Long("file") => a.file = Some(p.value()?.into()),
             Short('o') | Long("output") => a.output = Some(p.value()?.into()),
             Short('v') | Long("voice") => a.options.voice = p.value()?.string()?,
+            Long("mood") => a.options.mood = Some(p.value()?.string()?),
             Short('s') | Long("speed") => a.options.speed = p.value()?.parse()?,
             Long("srt") => a.subtitles = Some(p.value()?.into()),
             Long("lufs") => a.options.loudness = Some(p.value()?.parse()?),
@@ -289,6 +293,7 @@ fn run(command: &str, a: Args) -> Result<()> {
         "preview" => {
             let frontend = vina_tts::Frontend::new();
             let script = Words::open(&home).replace(&text(&a)?);
+            let script = vina_tts::moods::without_marks(&script);
             for c in frontend.chunks(&script, &a.options.frontend).map_err(Error)? {
                 println!("{}\n  {}\n  {}", c.source, c.text, c.phonemes);
             }

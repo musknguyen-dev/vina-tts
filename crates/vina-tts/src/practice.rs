@@ -32,7 +32,8 @@ pub fn report(home: &Path, frontend: &Frontend, voice: &str, text: &str) -> Resu
     let old = std::fs::read_to_string(&path).unwrap_or_default();
     let mut new = String::new();
     let mut count = 0;
-    for chunk in frontend.chunks(text, &FrontendOptions::default()).map_err(Error)? {
+    let text = crate::moods::without_marks(text);
+    for chunk in frontend.chunks(&text, &FrontendOptions::default()).map_err(Error)? {
         let line = format!("{voice}\t{}\n", chunk.source.split_whitespace().collect::<Vec<_>>().join(" "));
         if !old.contains(&line) && !new.contains(&line) {
             new.push_str(&line);

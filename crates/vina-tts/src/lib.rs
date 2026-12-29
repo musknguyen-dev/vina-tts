@@ -14,6 +14,7 @@
 pub mod audio;
 mod engine;
 pub mod model;
+pub mod moods;
 pub mod podcast;
 pub mod practice;
 pub mod srt;

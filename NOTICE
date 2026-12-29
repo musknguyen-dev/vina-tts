@@ -12,7 +12,8 @@ https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo and repacked), the 25
 preset voices (repacked in crates/vina-tts/data/voices.json.z), and the rules
 for pauses and for detecting runaway speech.
 Changed: the weights are repacked. Those trained further with tools/improve
-come with a history.json that says how.
+come with a history.json that says how. crates/vina-tts/data/moods.bin holds five
+directions learnt by this project with those weights.
 
 sea-g2p (https://github.com/pnnbao97/sea-g2p, commit
 5d805f484a5c4ec1c91b72a3ebcb65f76f64777b)

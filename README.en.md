@@ -18,13 +18,17 @@ Listen (Vietnamese): [a story](docs/samples/ke-chuyen.mp3) · [two people talkin
 | Peak memory | **449 MB** | 972 MB | not on your computer |
 | Opening the model | **0.01 s** | 5.7 s | not needed |
 | Words misheard | 7.7% | 6.7% | not measured |
-| Feelings in the text | not yet | **3 sounds** | **5 sounds** |
+| Feelings in the text | 5 moods for whole sentences | **3 sounds** | **5 sounds** |
 | Built-in voices | 25 | 25 | **over 700** |
 | Voice from a recording | yes | yes | yes, on their website |
 | Setup | one 19 MB program and the model | Python, packages and the model | none |
 | Your text | stays on your computer | stays on your computer | is sent to their servers |
 | Cost | free | free | 3,000 characters a day free, then paid |
 | Source code | open | open | closed |
+
+## vina-tts-micro
+
+Version 0.2.0 is called **vina-tts-micro**: the network that speaks fits in 96 MB instead of 201. The text above then takes 2.1 s and 348 MB of memory. Get the small model with `vina-tts pull --precision i4`; the program is still called `vina-tts`.
 
 ## Start
 
@@ -56,6 +60,7 @@ vina-tts speak "Chào cả nhà, hôm nay là ngày 28/12/2026." -o hello.wav
 
 - **Podcasts:** voices that really talk with each other. Answers come sooner or later depending on the question, listeners say "dạ" or "ừ", people cut in.
 - **Gets better by itself:** the model reads, is judged, and learns from its clearest takes; a new version is kept only if it beats the old one in an exam. [How](tools/improve/README.md)
+- **Moods:** put `[happy]`, `[sad]`, `[angry]`, `[surprised]` or `[gentle]` in front of a sentence. [How](docs/guide.en.md#moods)
 - **Clone a voice** from 10 to 30 seconds of recording, or blend voices.
 - **Speak live in another voice** whenever you pause, up to three at once.
 - **Reads** numbers, dates, money, units, abbreviations and embedded English words correctly. Teach it once how to read any other word.
@@ -69,7 +74,7 @@ How to use each part: **[Guide](docs/guide.en.md)**
 ## Limits
 
 - The model is an existing open one, not trained from scratch.
-- It reads in a neutral tone: no feelings, laughter or whispering yet.
+- A mood colours whole sentences; single words cannot be stressed, and there is no laughter or whispering yet.
 - Improving it needs an NVIDIA card with 6 GB. It mends pronunciation and adds no new voices.
 - Vietnamese with embedded English words only. CPU only; ARM chips have not been tried on real hardware.
 - When you speak into the microphone, the browser recognises your words: Chrome and Edge send the sound to their servers.

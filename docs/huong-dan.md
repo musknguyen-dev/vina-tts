@@ -4,7 +4,9 @@
 
 - [Cài đặt](#cài-đặt)
 - [Dòng lệnh](#dùng-dòng-lệnh)
-- [Khoảng nghỉ và cách đọc từ](#khoảng-nghỉ-và-cách-đọc-từ)
+- [Khoảng nghỉ](#khoảng-nghỉ)
+- [Cảm xúc](#cảm-xúc)
+- [Cách đọc riêng cho từ](#cách-đọc-riêng-cho-từ)
 - [Podcast](#podcast)
 - [Tạo giọng từ bản ghi âm](#tạo-giọng-từ-bản-ghi-âm)
 - [Tự cải thiện](#tự-cải-thiện)
@@ -59,13 +61,28 @@ Kịch bản nhiều giọng: dòng bắt đầu bằng `@Tên giọng:` đượ
 @Trúc Ly: Dạ, em khỏe ạ.
 ```
 
-## Khoảng nghỉ và cách đọc từ
+## Khoảng nghỉ
 
 `[nghỉ 1.5s]` hoặc `[ngắt 500ms]` chèn một khoảng lặng, dài nhất 10 giây. `[nghỉ]` là nửa giây.
 
 ```text
 Và người thắng cuộc là... [nghỉ 1.5s] đội số ba!
 ```
+
+## Cảm xúc
+
+Đặt cảm xúc trước câu, trong ngoặc vuông. Có hiệu lực tới cảm xúc tiếp theo hoặc hết dòng.
+
+```text
+[vui] Mẹ ơi, con đỗ rồi! [ngạc nhiên] Con nói thật không đấy?
+[buồn] Giá mà bố còn sống. [bình thường] Hai mẹ con ngồi lặng một lúc.
+```
+
+Có năm loại: `[vui]`, `[buồn]`, `[giận]`, `[ngạc nhiên]`, `[dịu dàng]`; `[bình thường]` để trở lại giọng thường. Muốn cả bài một cảm xúc: `--mood vui`, hoặc `"mood": "vui"` khi gọi API. Trên trang web, chọn trong ô **Cảm xúc**.
+
+Cảm xúc áp dụng cho cả câu, không nhấn được riêng một chữ. Giọng nghe hơi khác giọng thường một chút.
+
+## Cách đọc riêng cho từ
 
 Tên riêng, từ viết tắt hay ký hiệu nào cần đọc khác thì dạy một lần, từ đó về sau luôn đọc như vậy:
 

@@ -18,13 +18,17 @@ Nghe thử: [kể chuyện](docs/samples/ke-chuyen.mp3) · [hai người nói ch
 | Bộ nhớ cao nhất | **449 MB** | 972 MB | không dùng máy bạn |
 | Mở mô hình | **0,01 giây** | 5,7 giây | không cần |
 | Số từ nghe sai | 7,7% | 6,7% | chưa đo |
-| Cảm xúc trong văn bản | chưa có | **3 âm thanh** | **5 âm thanh** |
+| Cảm xúc trong văn bản | 5 sắc thái cho cả câu | **3 âm thanh** | **5 âm thanh** |
 | Giọng có sẵn | 25 | 25 | **hơn 700** |
 | Tạo giọng từ bản ghi âm | có | có | có, trên web của họ |
 | Cài đặt | một tệp 19 MB và mô hình | Python, các gói và mô hình | không cần |
 | Văn bản của bạn | ở lại trên máy | ở lại trên máy | gửi tới máy chủ của họ |
 | Chi phí | miễn phí | miễn phí | miễn phí 3.000 ký tự mỗi ngày, sau đó trả phí |
 | Mã nguồn | mở | mở | đóng |
+
+## vina-tts-micro
+
+Phiên bản 0.2.0 có tên **vina-tts-micro**: mô hình đọc chỉ còn 96 MB thay cho 201 MB. Đoạn 54 giây ở trên khi đó mất 2,1 giây và 348 MB bộ nhớ. Tải mô hình nhỏ bằng `vina-tts pull --precision i4`; tên lệnh vẫn là `vina-tts`.
 
 ## Bắt đầu
 
@@ -58,6 +62,7 @@ vina-tts speak "Chào cả nhà, hôm nay là ngày 28/12/2026." -o chao.wav
 - **Tự cải thiện:** mô hình tự đọc, tự chấm và học từ bản đọc rõ nhất; bản mới chỉ được giữ khi thi tốt hơn bản cũ. [Cách làm](tools/improve/README.md)
 - **Tạo giọng** từ 10 đến 30 giây ghi âm, hoặc pha các giọng với nhau.
 - **Nói vào micro, ra giọng khác** ngay khi bạn ngắt hơi, tối đa 3 giọng cùng lúc.
+- **Cảm xúc:** đặt `[vui]`, `[buồn]`, `[giận]`, `[ngạc nhiên]` hoặc `[dịu dàng]` trước câu. [Cách dùng](docs/huong-dan.md#cảm-xúc)
 - **Đọc đúng** số, ngày, tiền, đơn vị, viết tắt và từ tiếng Anh xen trong câu. Từ nào muốn đọc khác thì dạy một lần.
 - **Phụ đề** SRT/VTT khớp tiếng, lồng tiếng từ phụ đề, kịch bản nhiều giọng.
 - **Phát ngay:** tiếng đầu tiên sau khoảng 0,2 giây, kể cả văn bản dài.
@@ -69,7 +74,7 @@ Cách dùng từng phần: **[Hướng dẫn](docs/huong-dan.md)**
 ## Giới hạn
 
 - Mô hình là mô hình mã nguồn mở có sẵn, không phải huấn luyện từ đầu.
-- Đọc giọng trung tính: chưa có cảm xúc, tiếng cười hay thì thầm.
+- Cảm xúc áp dụng cho cả câu; chưa nhấn được riêng một chữ, chưa có tiếng cười hay thì thầm.
 - Tự cải thiện cần card NVIDIA 6 GB. Nó sửa phát âm, không tạo thêm giọng mới.
 - Chỉ đọc tiếng Việt và từ tiếng Anh xen kẽ. Chỉ chạy bằng CPU; chip ARM chưa thử trên máy thật.
 - Khi nói vào micro, trình duyệt nhận dạng lời: Chrome và Edge gửi tiếng tới máy chủ của họ.
