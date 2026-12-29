@@ -33,7 +33,7 @@ const MAX_BATCH: usize = 16;
 const MAX_FRAMES: usize = 300;
 const RETRIES: u64 = 2;
 /// Frames in the first piece of a chunk that is sent before it is finished.
-const FIRST_PIECE: usize = 5;
+const FIRST_PIECE: usize = 3;
 /// Audio in hand, in seconds, below which a listener comes before everything
 /// else, and above which there is plenty of time for other work.
 const TIGHT: f32 = 0.4;

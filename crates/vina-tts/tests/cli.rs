@@ -74,6 +74,27 @@ fn speaks() {
     assert_eq!(first, say(&out.join("b.wav")), "the same seed gives the same file");
 }
 
+#[test]
+fn a_smaller_copy_speaks() {
+    let Some(home) = std::env::var_os("VINA_TEST_HOME").map(PathBuf::from) else { return };
+    let small = folder("smaller");
+    let o = run(&home, &["shrink", small.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let size = |dir: &Path| {
+        ["speech.vina", "clone.vina"].iter().map(|f| std::fs::metadata(dir.join(f)).unwrap().len()).sum::<u64>()
+    };
+    assert!(size(&small) * 2 < size(&home), "{} of {}", size(&small), size(&home));
+    let wav = small.join("a.wav");
+    let o = run(&small, &["speak", "Xin chào Việt Nam. Hôm nay trời đẹp.", "-o", wav.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!((96_000..600_000).contains(&std::fs::metadata(&wav).unwrap().len()));
+    // Learning a voice needs the other file.
+    let o = run(&small, &["clone", "Thử", wav.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let o = run(&small, &["shrink", small.to_str().unwrap()]);
+    assert!(!o.status.success() && text(&o.stderr).contains("folder of its own"));
+}
+
 /// An assistant talks to the program over its standard input and output.
 #[test]
 fn assistants_are_answered() {

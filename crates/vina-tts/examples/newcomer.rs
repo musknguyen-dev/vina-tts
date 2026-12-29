@@ -1,4 +1,5 @@
-//! How long a newcomer waits for a first sound while others are being served.
+//! How long a newcomer waits for a first sound while others are being served, and
+//! whether anybody hears gaps: `newcomer [people] [threads]`.
 use std::time::{Duration, Instant};
 use vina_tts::{Options, Tts};
 
@@ -10,31 +11,42 @@ const TEXT: &str = "Hôm nay trời Hà Nội se lạnh, phố phường tấp n
 
 fn main() {
     let home = std::path::PathBuf::from(std::env::var_os("VINA_HOME").expect("VINA_HOME"));
-    let tts = Tts::with_threads(&home, 0).unwrap();
+    let number = |i, or| std::env::args().nth(i).map_or(or, |v| v.parse().unwrap());
+    let (count, threads) = (number(1, 4), number(2, 0));
+    let tts = Tts::with_threads(&home, threads).unwrap();
     tts.speak("Xin chào.", &Options::default()).unwrap();
-    let mut waits = Vec::new();
+    let (mut waits, mut gaps) = (Vec::new(), 0.0);
     for round in 0..4 {
         std::thread::scope(|s| {
-            let people: Vec<_> = (0..4)
+            let people: Vec<_> = (0..count)
                 .map(|i| {
                     let tts = &tts;
                     s.spawn(move || {
-                        std::thread::sleep(Duration::from_millis(i * 170));
+                        std::thread::sleep(Duration::from_millis(i as u64 * 170));
                         let (t, mut first) = (Instant::now(), None);
-                        tts.stream(TEXT, &Options::default(), |_| {
-                            first.get_or_insert(t.elapsed().as_millis());
+                        // When what has arrived will have been played, and silence so far.
+                        let (mut end, mut gap) = (0.0, 0.0);
+                        tts.stream(TEXT, &Options::default(), |x| {
+                            let now = t.elapsed().as_secs_f64();
+                            first.get_or_insert((now * 1e3) as u32);
+                            if end > 0.0 && now > end {
+                                gap += now - end;
+                            }
+                            end = f64::max(end, now) + x.len() as f64 / 48_000.0;
                             true
                         })
                         .unwrap();
-                        first.unwrap()
+                        (first.unwrap(), gap)
                     })
                 })
                 .collect();
-            let w: Vec<_> = people.into_iter().map(|p| p.join().unwrap()).collect();
+            let (w, g): (Vec<_>, Vec<_>) = people.into_iter().map(|p| p.join().unwrap()).unzip();
             println!("round {round}: {w:?} ms");
-            waits.extend_from_slice(&w[1..]);
+            gaps += g.iter().sum::<f64>();
+            waits.extend_from_slice(&w[(count > 1) as usize..]);
         });
     }
     waits.sort();
+    println!("gaps heard: {:.0} ms in all", gaps * 1e3);
     println!("newcomers wait {} ms in the middle, {} ms at most", waits[waits.len() / 2], waits[waits.len() - 1]);
 }

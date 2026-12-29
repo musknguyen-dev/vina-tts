@@ -145,9 +145,12 @@ pub fn renew(from: &Path, weights: &Path, note: &str, precision: Option<Precisio
     store.save(to)
 }
 
-/// Copy the files in `home` to the folder `to`, a third of the size.
+/// Copy the files in `home` to the folder `to`, at less than half the size.
 pub fn shrink(home: &Path, to: &Path) -> Result<()> {
     std::fs::create_dir_all(to)?;
+    if home.canonicalize()? == to.canonicalize()? {
+        return Err(Error("the smaller copy needs a folder of its own".into()));
+    }
     let mut store = Store::open(&home.join(SPEECH_FILE))?;
     store.meta["precision"] = json!(Precision::I4.name());
     store.recast();
