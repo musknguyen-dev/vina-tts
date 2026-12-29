@@ -34,7 +34,7 @@
   line.append(text("p", "line"), link("install", REPO + "#bắt-đầu"));
   document.querySelector("header").after(line);
   const count = make("output", { id: "count" }), sent = text("p", "sent", "note");
-  $("pause").after(count);
+  $("mood").after(count);
   document.querySelector(".bar").after(sent);
   const length = () => { const n = [...$("text").value].length; count.textContent = `${n}/${set.most}`; count.classList.toggle("over", n > set.most); };
   $("text").addEventListener("input", length);

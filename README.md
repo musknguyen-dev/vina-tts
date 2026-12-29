@@ -8,7 +8,7 @@
 
 Nghe thử: [cảm xúc](docs/samples/cam-xuc.mp3) (micro) · [kể chuyện](docs/samples/ke-chuyen.mp3) · [hai người nói chuyện](docs/samples/hoi-thoai.mp3) · [podcast](docs/samples/podcast.mp3)
 
-**[Dùng thử ngay trên web](https://vina-tts.stevenguyenbt.dev)**, không cần cài đặt (trang web còn dùng bản 0.1.0, chưa có cảm xúc).
+**[Dùng thử ngay trên web](https://vina-tts.stevenguyenbt.dev)**, không cần cài đặt.
 
 ## Mới: vina-tts-micro
 
