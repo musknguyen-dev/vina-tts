@@ -30,6 +30,7 @@ USAGE
   vina-tts teach WORD \"read as\"         how to read a word or a symbol
   vina-tts words                         list the words that were taught
   vina-tts forget WORD                   forget one of them
+  vina-tts shrink FOLDER                 a copy of the model of less than half the size
   vina-tts bench                         measure the speed of this computer
 
 SPEECH OPTIONS
@@ -53,7 +54,7 @@ SERVER OPTIONS
 
 GENERAL
       --threads N        default: chosen for this computer
-      --precision P      for pull: i8 (default, fast) or f32 (reference)
+      --precision P      for pull: i8 (default), i4 (small, fast) or f32 (reference)
       --no-denoise       for clone: do not clean a noisy recording
 
 In a script, a line that starts with @Name: is read by that voice.

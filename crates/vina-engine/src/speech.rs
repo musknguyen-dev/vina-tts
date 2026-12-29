@@ -374,6 +374,11 @@ pub struct Utterance {
 }
 
 impl Utterance {
+    /// Its prompt has been read and there is a first frame.
+    pub fn started(&self) -> bool {
+        !self.frames.is_empty() || self.stopped
+    }
+
     pub fn finished(&self) -> bool {
         self.stopped || self.frames.len() >= self.max_frames
     }

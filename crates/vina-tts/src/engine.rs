@@ -363,8 +363,16 @@ impl Engine {
                 };
                 let alone = steps % 4 != 0 && active.iter().any(urgent);
                 let rows = if alone { usize::MAX } else { prompt_rows(&jobs) };
-                let mut batch: Vec<&mut Utterance> =
-                    active.iter_mut().filter(|a| !alone || urgent(a)).map(|a| &mut a.utterance).collect();
+                // While somebody has heard nothing yet, the prompts of others
+                // wait: seven of them would take as long as fifty frames.
+                let newcomer = |a: &Active| jobs[a.job].as_ref().is_some_and(|j| j.stream && j.waiting);
+                let hurry = active.iter().any(newcomer);
+                let held = |a: &Active| hurry && !a.utterance.started() && !newcomer(a);
+                let mut batch: Vec<&mut Utterance> = active
+                    .iter_mut()
+                    .filter(|a| if alone { urgent(a) } else { !held(a) })
+                    .map(|a| &mut a.utterance)
+                    .collect();
                 self.net.model.step(&self.pool, &mut batch, rows);
             }
             // Turning codes into sound takes a while too: besides the chunks
