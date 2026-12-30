@@ -34,7 +34,7 @@ vina-tts speak "Hello! The train leaves at 9:30." -l en -o hello.wav
 
 Listen: [12 languages](docs/samples/thu-tieng.mp3). The model is Supertonic 3 by Supertone, rounded to 6 bits and run by the Rust code of this project.
 
-## Compared with VieNeu-TTS
+## Comparison
 
 | | **vina-tts-micro** | **vina-tts-langs** | vina-tts 0.1.0 | VieNeu v3 Turbo |
 |---|---|---|---|---|
