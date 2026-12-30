@@ -79,6 +79,7 @@ audio{width:100%;margin-top:14px;display:block}
     <div class="pickrow"><label for="sample" data-t="sample"></label><select id="sample"></select><button id="pause" type="button" data-t="pause"></button><select id="mood"></select></div>
     <textarea id="text" aria-label="Văn bản" data-l="text" spellcheck="false">Xin chào! Đây là giọng đọc tiếng Việt của vina-tts. Bạn hãy sửa đoạn này, chọn một giọng rồi bấm Đọc.</textarea>
     <label style="display:block;margin-top:8px"><input type="checkbox" id="podcast"> <span data-t="podcast"></span></label>
+    <label id="checkBox" style="display:block;margin-top:8px" hidden><input type="checkbox" id="check"> <span data-t="check"></span></label>
     <p class="note" id="podcastNote" data-t="podcastNote" hidden></p>
     <div class="row bar">
       <button class="main" id="speak" type="button" data-t="speak"></button>
@@ -89,7 +90,8 @@ audio{width:100%;margin-top:14px;display:block}
   </div>
   <div class="card" id="mirror">
     <h2 data-t="mirror"></h2>
-    <p class="note" data-t="mirrorNote"></p>
+    <p class="note"><span data-t="mirrorNote"></span> <span id="earNote"></span></p>
+    <button id="earAdd" type="button" hidden></button>
     <div class="three" id="three" role="group" data-l="voice"></div>
     <div class="row">
       <button class="main" id="talk" type="button"></button>
@@ -159,7 +161,7 @@ audio{width:100%;margin-top:14px;display:block}
 </main>
 <script>
 const T={
-vi:{mirror:"Nói trực tiếp, ra giọng khác",mirrorNote:"Chọn tối đa 3 giọng, bật micro rồi cứ nói. Mỗi khi bạn ngắt hơi, cụm vừa nói phát ra ngay bằng các giọng đã chọn, cùng lúc. Để biết bạn nói gì, trang dùng bộ nhận dạng của trình duyệt; với Chrome và Edge, tiếng nói được gửi tới máy chủ của Google hoặc Microsoft. Muốn không gửi gì ra ngoài, hãy đánh dấu ô đọc theo đoạn bên dưới.",talk:"Bật micro",quiet:"Tắt micro",late:a=>`Đang nghe. Giọng mới ra sau khi bạn ngắt ${a} giây.`,noEar:"Trình duyệt chưa nhận dạng được lời nói. Hãy tắt micro ở thẻ khác nếu đang bật, dùng Chrome, hoặc đánh dấu ô đọc theo đoạn ở khung trên.",reading:"Tôi đọc từng câu ở khung phía trên, nghỉ giữa các câu (không cần nhận dạng, không gửi gì ra ngoài)",heard:"Lời nhận được, sửa lại nếu sai",remake:"Tạo lại cả đoạn để tải về",noVoice:"Không dùng",nothing:"Chưa nghe ra lời. Hãy gõ lại câu bạn vừa nói rồi bấm nút tạo lại.",pickOne:"Hãy chọn ít nhất một giọng.",outDone:a=>`Xong trong ${a} giây.`,listening:"Đang nghe",
+vi:{mirror:"Nói trực tiếp, ra giọng khác",mirrorNote:"Chọn tối đa 3 giọng, bật micro rồi cứ nói. Mỗi khi bạn ngắt hơi, cụm vừa nói phát ra ngay bằng các giọng đã chọn, cùng lúc.",earOwn:"Tiếng nói được nhận dạng ngay trên máy chạy vina-tts, không gửi đi nơi khác.",earWeb:"Để biết bạn nói gì, trang dùng bộ nhận dạng của trình duyệt; với Chrome và Edge, tiếng nói được gửi tới máy chủ của Google hoặc Microsoft.",earAdd:n=>`Nhận dạng ngay trên máy (tải ${n} MB)`,earLoad:n=>`Đang tải ${n}%`,check:"Tự nghe lại, đọc lại câu chưa rõ (chờ lâu hơn)",talk:"Bật micro",quiet:"Tắt micro",late:a=>`Đang nghe. Giọng mới ra sau khi bạn ngắt ${a} giây.`,noEar:"Trình duyệt chưa nhận dạng được lời nói. Hãy tắt micro ở thẻ khác nếu đang bật, dùng Chrome, hoặc đánh dấu ô đọc theo đoạn ở khung trên.",reading:"Tôi đọc từng câu ở khung phía trên, nghỉ giữa các câu (không cần nhận dạng, không gửi gì ra ngoài)",heard:"Lời nhận được, sửa lại nếu sai",remake:"Tạo lại cả đoạn để tải về",noVoice:"Không dùng",nothing:"Chưa nghe ra lời. Hãy gõ lại câu bạn vừa nói rồi bấm nút tạo lại.",pickOne:"Hãy chọn ít nhất một giọng.",outDone:a=>`Xong trong ${a} giây.`,listening:"Đang nghe",
 sample:"Đoạn mẫu",choose:"Chọn một đoạn để nghe thử",short:"Ngắn",long:"Dài",podcast:"Podcast: các giọng trò chuyện tự nhiên",podcastNote:"Mỗi người một dòng, bắt đầu bằng @Tên giọng: . Viết (dạ) trong ngoặc để đệm lời khi người kia đang nói, và kết thúc câu bằng -- để người sau chen ngang.",pause:"Chèn nghỉ 1 giây",mood:"Cảm xúc",moods:["Vui","Buồn","Giận","Ngạc nhiên","Dịu dàng","Bình thường"],
 teach:"Cách đọc riêng cho từ",teachNote:"Dùng cho tên riêng, từ viết tắt hoặc ký hiệu. Ví dụ: TP.HCM, đọc là thành phố Hồ Chí Minh.",word:"Từ hoặc ký hiệu",reads:"Đọc là",save2:"Lưu cách đọc",needWord:"Hãy nhập từ và cách đọc.",saved:n=>`Đã lưu cách đọc ${n}.`,
 text:"Văn bản",speak:"Đọc",stop:"Dừng",speed:"Tốc độ",save:"Tải WAV",srt:"Tải phụ đề",again:"Đọc kiểu khác",wrong:"Báo đọc sai",wrongAsk:"Bôi đen câu đọc sai trong ô văn bản rồi bấm Báo đọc sai.",wrongDone:"Đã lưu vào danh sách luyện tập.",voice:"Giọng đọc",find:"Tìm tên, vùng, phong cách",
@@ -168,7 +170,7 @@ good:"Giống tốt",fair:"Giống vừa phải",poor:"Chưa giống lắm, nên
 making:"Đang tạo…",done:(a,b,c)=>`${a} giây tiếng nói, tạo trong ${b} giây (nhanh gấp ${c} lần thời gian thật).`,stopped:"Đã dừng.",empty:"Hãy nhập văn bản cần đọc.",
 needFile:"Cần tên giọng, bản ghi và xác nhận đồng ý.",learning:"Đang học giọng…",ready:n=>`Đã thêm giọng ${n}.`,drop:"Xóa",sure:n=>`Xóa giọng ${n}?`,none:"Không có giọng phù hợp.",down:"Không kết nối được với máy chủ.",
 needKey:"Hãy nhập đúng mật khẩu của trang này.",male:"Nam",female:"Nữ",north:"miền Bắc",central:"miền Trung",south:"miền Nam",natural:"tự nhiên",story:"kể chuyện",news:"tin tức",own:"của bạn",other:"English"},
-en:{mirror:"Speak live in another voice",mirrorNote:"Choose up to 3 voices, turn the microphone on and talk. Whenever you pause, what you have just said is heard in the chosen voices, all at once. To know what you said, the page uses the speech recognition of the browser; in Chrome and Edge the sound is sent to servers of Google or Microsoft. To send nothing, tick the box for reading the text above.",talk:"Microphone on",quiet:"Microphone off",late:a=>`Listening. The new voice came ${a} s after you paused.`,noEar:"The browser does not recognise speech right now. Turn off the microphone in other tabs, use Chrome, or tick the box for reading the text above.",reading:"I read the text in the box above, pausing after every sentence (nothing to recognise, nothing is sent)",heard:"What was heard, correct it if needed",remake:"Make it again as files",noVoice:"Not used",nothing:"No words were recognised. Type what you said and press the button below.",pickOne:"Choose at least one voice.",outDone:a=>`Done in ${a} s.`,listening:"Listening",
+en:{mirror:"Speak live in another voice",mirrorNote:"Choose up to 3 voices, turn the microphone on and talk. Whenever you pause, what you have just said is heard in the chosen voices, all at once.",earOwn:"Speech is recognised on the computer that runs vina-tts and sent nowhere else.",earWeb:"To know what you said, the page uses the speech recognition of the browser; in Chrome and Edge the sound is sent to servers of Google or Microsoft.",earAdd:n=>`Recognise it on this computer (${n} MB)`,earLoad:n=>`Downloading ${n}%`,check:"Listen to it and read unclear sentences again (takes longer)",talk:"Microphone on",quiet:"Microphone off",late:a=>`Listening. The new voice came ${a} s after you paused.`,noEar:"The browser does not recognise speech right now. Turn off the microphone in other tabs, use Chrome, or tick the box for reading the text above.",reading:"I read the text in the box above, pausing after every sentence (nothing to recognise, nothing is sent)",heard:"What was heard, correct it if needed",remake:"Make it again as files",noVoice:"Not used",nothing:"No words were recognised. Type what you said and press the button below.",pickOne:"Choose at least one voice.",outDone:a=>`Done in ${a} s.`,listening:"Listening",
 sample:"Example",choose:"Choose a text to listen to",short:"Short",long:"Long",podcast:"Podcast: the voices talk with each other",podcastNote:"One line per person, starting with @Voice name: . Put (dạ) in round brackets to say it while the other one speaks, and end a line with -- to be interrupted.",pause:"Insert 1 s pause",mood:"Mood",moods:["Happy","Sad","Angry","Surprised","Gentle","Neutral"],
 teach:"How to read a word",teachNote:"For names, abbreviations or symbols. For example: TP.HCM, read as thành phố Hồ Chí Minh.",word:"Word or symbol",reads:"Read as",save2:"Save",needWord:"Enter the word and how it is read.",saved:n=>`Saved how ${n} is read.`,
 text:"Text",speak:"Speak",stop:"Stop",speed:"Speed",save:"Download WAV",srt:"Download subtitles",again:"Another reading",wrong:"Report a mistake",wrongAsk:"Select the badly read sentence in the text box, then press Report a mistake.",wrongDone:"Added to the practice list.",voice:"Voice",find:"Search name, region, style",
@@ -191,7 +193,7 @@ function words(){
   document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));
   document.querySelectorAll("[data-p]").forEach(e=>{e.placeholder=t(e.dataset.p);e.setAttribute("aria-label",t(e.dataset.p))});
   document.querySelectorAll("[data-l]").forEach(e=>e.setAttribute("aria-label",t(e.dataset.l)));
-  $("lang").textContent=t("other");samples();three();if(!talk)$("talk").textContent=t("talk");if(!mic)$("rec").textContent=t("record");$("speedv").textContent=num(+$("speed").value,2);list();
+  $("lang").textContent=t("other");earWords();samples();three();if(!talk)$("talk").textContent=t("talk");if(!mic)$("rec").textContent=t("record");$("speedv").textContent=num(+$("speed").value,2);list();
 }
 function samples(){
   const m=$("mood");m.textContent="";m.setAttribute("aria-label",t("mood"));m.append(new Option(t("mood"),""));t("moods").forEach((x,i)=>m.append(new Option(x,MOODS[i])));
@@ -250,10 +252,24 @@ function list(){
   }
   if(!shown.length&&voices.length){const p=document.createElement("p");p.className="note";p.style.padding="0 10px";p.textContent=t("none");box.append(p)}
 }
+// Vietnamese for listening: whether it is here, and how to get it.
+let ears=null;
+const own=()=>ears?.packs.find(p=>p.languages.includes("vi"));
+function earWords(){
+  const p=own(),busy=ears?.downloading,b=$("earAdd");
+  $("earNote").textContent=t(p?.ready?"earOwn":"earWeb");$("checkBox").hidden=!p?.ready;
+  b.hidden=!p||p.ready||!ears.can_add;if(!p)return;b.disabled=!!busy;b.textContent=busy?t("earLoad")(ears.percent):t("earAdd")(Math.ceil(p.size/1e6)+2);
+}
+async function hearing(opt){
+  ears=await(await api("/v1/languages",opt)).json();earWords();
+  if(ears.error)$("talkNote").textContent=ears.error;
+  if(ears.downloading)setTimeout(()=>hearing().catch(e=>{$("talkNote").textContent=e.message}),700);
+}
+$("earAdd").onclick=()=>hearing({method:"POST",headers:{"Content-Type":"application/json"},body:'{"language":"vi"}'}).catch(e=>{$("talkNote").textContent=e.message});
 async function load(){
   voices=(await(await api("/v1/voices")).json()).voices;
   if(!voices.some(v=>v.id===voice))voice="hai-dang";
-  list();three();showWords((await(await api("/v1/words")).json()).words);
+  list();three();showWords((await(await api("/v1/words")).json()).words);hearing().catch(()=>{});
 }
 function wavOf(parts,rate){
   const n=parts.reduce((a,p)=>a+p.byteLength,0),h=new DataView(new ArrayBuffer(44)),s=(o,x)=>[...x].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
@@ -265,7 +281,7 @@ async function speak(only){
   const input=only||$("text").value;if(!input.trim())return say(t("empty"),1);
   stop();$("player").pause();$("result").hidden=true;
   const RATE=48000,me=job={ctl:new AbortController(),ctx:new AudioContext({sampleRate:RATE})};
-  const req={model:"vina-tts",input,voice,speed:+$("speed").value,seed,podcast:$("podcast").checked};
+  const req={model:"vina-tts",input,voice,speed:+$("speed").value,seed,podcast:$("podcast").checked,check:!$("checkBox").hidden&&$("check").checked};
   $("speak").disabled=true;$("stop").disabled=false;say(t("making"));
   const t0=performance.now();
   try{
@@ -381,6 +397,19 @@ function listen(track,trouble){
     stop(){on=false;try{r.stop()}catch{}},
   };
 }
+// The same with the ear of vina-tts: a phrase is sent as sound.
+function ownEar(rate){
+  return{
+    async hear(since,seconds,sound,signal){
+      const x=new Int16Array(sound.reduce((n,p)=>n+p.length,0));let i=0;
+      for(const p of sound)for(const v of p)x[i++]=Math.max(-1,Math.min(1,v))*32767;
+      const r=await api("/v1/audio/transcriptions?language=vi",{method:"POST",signal,headers:{"Content-Type":"audio/wav"},body:wavOf([x],rate)});
+      return{text:(await r.json()).text};
+    },
+    used(x){if(x.text)$("heard").value=($("heard").value+" "+x.text).trim()},
+    stop(){},
+  };
+}
 // The sentences of the box, one after the other.
 function reader(){
   const list=$("text").value.replace(/\[[^\]\n]*\]/g," ").split(/(?<=[.!?…])\s+|\n+/).map(x=>x.trim()).filter(x=>/[\p{L}\p{N}]/u.test(x));let i=0;
@@ -399,7 +428,7 @@ async function live(){
     tap=new AudioWorkletNode(ctx,"tap");ctx.createMediaStreamSource(stream).connect(tap);
   }catch(e){stream?.getTracks().forEach(x=>x.stop());ctx?.close();$("talk").disabled=false;note.textContent=t("noMic");return}
   const reads=$("reading").checked,rate=ctx.sampleRate;
-  const ear=reads?reader():listen(stream.getAudioTracks()[0],()=>{note.textContent=t("noEar")});
+  const ear=reads?reader():own()?.ready?ownEar(rate):listen(stream.getAudioTracks()[0],()=>{note.textContent=t("noEar")});
   if(!ear)note.textContent=t("noEar");
   // Several voices at once are easier to tell apart when they stand side by side.
   const out=ids.map((id,i)=>{const p=ctx.createStereoPanner();p.pan.value=ids.length>1?-.7+1.4*i/(ids.length-1):0;p.connect(ctx.destination);return p});
@@ -410,7 +439,7 @@ async function live(){
   // over; thrown away if it goes on.
   let draft=null,words=Promise.resolve();
   const begin=(sound,over)=>{
-    const stop=new AbortController(),heard=words.then(()=>stop.signal.aborted?{text:"",upTo:0}:ear.hear(over,sound.length*128/rate-.4));
+    const stop=new AbortController(),heard=words.then(()=>stop.signal.aborted?{text:"",upTo:0}:ear.hear(over,sound.length*128/rate-.4,sound,stop.signal));
     const made=heard.then(async({text})=>{
       const input=text.trim();if(!input||stop.signal.aborted)return[];
       // A little faster while the one before is still being heard.
@@ -448,7 +477,7 @@ async function live(){
     if(!draft&&ear&&length-silent>.15&&(silent>=.14||done))draft=begin(parts.slice(),over);
     if(done){
       const d=draft;draft=null;parts=[];spoken=0;length=0;
-      if(d){words=d.heard.then(x=>ear.used(x));queue=queue.then(()=>play(d)).catch(e=>{note.textContent=e.message})}
+      if(d){words=d.heard.then(x=>ear.used(x)).catch(()=>{});queue=queue.then(()=>play(d)).catch(e=>{note.textContent=e.message})}
     }
     if(total>300)talk?.finish();
   };

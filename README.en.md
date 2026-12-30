@@ -76,6 +76,8 @@ vina-tts speak "Chào cả nhà, hôm nay là ngày 28/12/2026." -o hello.wav
 - **Moods:** put `[happy]`, `[sad]`, `[angry]`, `[surprised]` or `[gentle]` in front of a sentence. [How](docs/guide.en.md#moods)
 - **Clone a voice** from 10 to 30 seconds of recording, or blend voices.
 - **Speak live in another voice** whenever you pause, up to three at once.
+- **Speech to text** in 73 languages, on your computer: `vina-tts listen recording.mp3`. Each download is 30 to 40 MB, made only when you want it.
+- **Listens to itself**: `--check` hears every sentence it has spoken and reads unclear ones again.
 - **Reads** numbers, dates, money, units, abbreviations and embedded English words correctly. Teach it once how to read any other word.
 - **Subtitles** (SRT/VTT) in time with the speech, dubbing from subtitles, scripts with several voices.
 - **Starts at once:** first sound after about 0.2 s, even for long texts.
@@ -90,7 +92,7 @@ How to use each part: **[Guide](docs/guide.en.md)**
 - A mood colours whole sentences; single words cannot be stressed, and there is no laughter or whispering yet.
 - Improving it needs an NVIDIA card with 6 GB. It mends pronunciation and adds no new voices.
 - Vietnamese with embedded English words only. CPU only; ARM chips have not been tried on real hardware.
-- When you speak into the microphone, the browser recognises your words: Chrome and Edge send the sound to their servers.
+- When you speak into the microphone and Vietnamese for listening is not downloaded, the browser recognises your words: Chrome and Edge send the sound to their servers. Press **Recognise it on this computer** to send nothing.
 
 Clone only voices whose owners have agreed, and tell listeners that the voice is synthetic.
 

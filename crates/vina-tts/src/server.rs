@@ -3,12 +3,12 @@
 
 use std::io::Read;
 use std::sync::mpsc::{sync_channel, Receiver};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use vina_engine::dsp::Resampler;
-use vina_tts::{audio, podcast, srt, voices, Denoise, Error, Options, Result, Speech, Tts};
+use vina_tts::{audio, listen, podcast, srt, voices, Denoise, Error, Options, Result, Speech, Tts};
 
 const PAGE: &str = include_str!("page.html");
 const MAX_TEXT: usize = 100_000;
@@ -20,6 +20,16 @@ struct Context {
     /// Bound to this computer only: refuse names other than its own, so that
     /// a web page cannot reach the server through a DNS trick.
     local: bool,
+    home: std::path::PathBuf,
+    download: Arc<Mutex<Download>>,
+}
+
+/// A language for listening that is on its way.
+#[derive(Default)]
+struct Download {
+    language: Option<String>,
+    percent: u64,
+    error: Option<String>,
 }
 
 /// An answer that is an error, with its status.
@@ -53,7 +63,14 @@ fn reply(v: Value) -> Response<Box<dyn Read + Send>> {
     bytes(v.to_string().into_bytes(), "application/json")
 }
 
-pub fn serve(tts: Tts, host: &str, port: u16, key: Option<String>, ready: impl FnOnce()) -> Result<()> {
+pub fn serve(
+    tts: Tts,
+    home: &std::path::Path,
+    host: &str,
+    port: u16,
+    key: Option<String>,
+    ready: impl FnOnce(),
+) -> Result<()> {
     let server = Server::http((host, port)).map_err(|e| Error(format!("cannot listen on {host}:{port}: {e}")))?;
     let local = server.server_addr().to_ip().is_none_or(|a| a.ip().is_loopback());
     if !local && key.is_none() {
@@ -61,7 +78,8 @@ pub fn serve(tts: Tts, host: &str, port: u16, key: Option<String>, ready: impl F
     }
     println!("vina-tts is running at http://{}:{port}", if local { "localhost" } else { host });
     ready();
-    let context = Arc::new(Context { tts: Arc::new(tts), key, local });
+    let context =
+        Arc::new(Context { tts: Arc::new(tts), key, local, home: home.to_path_buf(), download: Arc::default() });
     let server = Arc::new(server);
     // The first sentence ever spoken loads tables and weights. Get it over
     // with, so that the first listener does not wait for it.
@@ -190,6 +208,44 @@ fn route(c: &Context, r: &mut Request) -> Answer {
             Ok(reply(json!({ "added": c.tts.report_mistake(&voice, text)? })))
         }
         (Method::Post, "/v1/audio/speech") => speech(c, &parse(r)?),
+        // Which languages can be heard, and one more.
+        (Method::Get, "/v1/languages") => Ok(reply(languages(c))),
+        (Method::Post, "/v1/languages") => {
+            let v = parse(r)?;
+            add_language(c, v["language"].as_str().unwrap_or_default())?;
+            Ok(reply(languages(c)))
+        }
+        (Method::Post, "/v1/audio/transcriptions") => {
+            let kind = field(r, "Content-Type").unwrap_or_default().to_string();
+            let data = body(r)?;
+            let form = form(&kind, &data);
+            let given = |name: &str| match &form {
+                Some(f) => f.iter().find(|p| p.0 == name).map(|p| String::from_utf8_lossy(p.1).into_owned()),
+                None => query(name),
+            };
+            let sound = match &form {
+                Some(f) => f.iter().find(|p| p.0 == "file").ok_or(Refusal(400, "\"file\" is missing".into()))?.1,
+                None => &data,
+            };
+            let (samples, rate) = audio::decode(sound.to_vec())?;
+            let heard = c.tts.hear(&samples, rate, given("language").as_deref())?;
+            let parts = |s: &[vina_tts::Segment], name: &str| -> Vec<Value> {
+                s.iter().map(|s| json!({ name: s.text.trim(), "start": s.start, "end": s.end })).collect()
+            };
+            let text = |t: String| bytes(t.into_bytes(), "text/plain; charset=utf-8");
+            Ok(match given("response_format").as_deref().unwrap_or("json") {
+                "json" => reply(json!({ "text": heard.text, "language": heard.language })),
+                "verbose_json" => reply(json!({
+                    "task": "transcribe", "language": heard.language, "text": heard.text,
+                    "duration": samples.len() as f64 / rate as f64,
+                    "segments": parts(&heard.lines(), "text"), "words": parts(&heard.words, "word"),
+                })),
+                "text" => text(heard.text),
+                "srt" => text(srt::write_srt(&heard.lines())),
+                "vtt" => text(srt::write_vtt(&heard.lines())),
+                f => return Err(Refusal(400, format!("unknown response_format \"{f}\""))),
+            })
+        }
         // Speech and its subtitles in one answer.
         (Method::Post, "/v1/audio/subtitled") => {
             let v = parse(r)?;
@@ -204,6 +260,70 @@ fn route(c: &Context, r: &mut Request) -> Answer {
         }
         _ => Err(Refusal(404, format!("there is nothing at {path}"))),
     }
+}
+
+fn languages(c: &Context) -> Value {
+    let list: Vec<Value> = listen::PACKS
+        .iter()
+        .map(|p| json!({ "languages": p.languages().collect::<Vec<_>>(), "size": p.size, "ready": p.is_here(&c.home) }))
+        .collect();
+    let d = c.download.lock().unwrap_or_else(|e| e.into_inner());
+    json!({
+        "packs": list, "can_add": can_add(c),
+        "downloading": d.language, "percent": d.percent, "error": d.error,
+    })
+}
+
+/// Strangers should not fill the disk.
+fn can_add(c: &Context) -> bool {
+    c.local || c.key.is_some()
+}
+
+/// Begin to download a language. How far it is, is in [`languages`].
+fn add_language(c: &Context, language: &str) -> std::result::Result<(), Refusal> {
+    if !can_add(c) {
+        return Err(Refusal(403, "languages are added on the computer that runs vina-tts".into()));
+    }
+    let size = listen::size(&c.home, language)?;
+    let mut d = c.download.lock().unwrap_or_else(|e| e.into_inner());
+    if d.language.is_some() || size == 0 {
+        return Ok(());
+    }
+    *d = Download { language: Some(language.into()), ..Default::default() };
+    let (home, language, state) = (c.home.clone(), language.to_string(), c.download.clone());
+    std::thread::spawn(move || {
+        let (mut before, mut last) = (0, String::new());
+        let done = listen::pull(&home, &language, &mut |name, have, of| {
+            if name != last {
+                (before, last) = (if last.is_empty() { 0 } else { before + of }, name.to_string());
+            }
+            let mut d = state.lock().unwrap_or_else(|e| e.into_inner());
+            d.percent = ((before + have) * 100 / size.max(1)).min(99);
+        });
+        let error = done.err().map(|e| e.to_string());
+        *state.lock().unwrap_or_else(|e| e.into_inner()) = Download { error, ..Default::default() };
+    });
+    Ok(())
+}
+
+/// The parts of a form with files, each with its name.
+fn form<'a>(kind: &str, data: &'a [u8]) -> Option<Vec<(String, &'a [u8])>> {
+    let mark = kind.strip_prefix("multipart/form-data")?.split("boundary=").nth(1)?;
+    let mark = format!("--{}", mark.split(';').next()?.trim().trim_matches('"'));
+    let find =
+        |from: usize, what: &[u8]| data.get(from..)?.windows(what.len()).position(|w| w == what).map(|i| from + i);
+    let end = format!("\r\n{mark}");
+    let mut parts = Vec::new();
+    let mut at = find(0, mark.as_bytes())? + mark.len();
+    while data.get(at..at + 2) == Some(b"\r\n") {
+        let start = find(at, b"\r\n\r\n")? + 4;
+        let stop = find(start, end.as_bytes())?;
+        let head = String::from_utf8_lossy(&data[at..start]);
+        let name = head.split("name=\"").nth(1).and_then(|n| n.split('"').next()).unwrap_or_default();
+        parts.push((name.to_string(), &data[start..stop]));
+        at = stop + end.len();
+    }
+    Some(parts)
 }
 
 fn body(r: &mut Request) -> std::result::Result<Vec<u8>, Refusal> {
@@ -230,7 +350,7 @@ fn format(v: &Value) -> Result<&str> {
 
 /// The text and options of a request, in the terms of the OpenAI API plus
 /// `seed`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `pause`,
-/// `loudness`, `math`, `podcast`, `reactions` and `mood`.
+/// `loudness`, `math`, `check`, `podcast`, `reactions` and `mood`.
 fn request(v: &Value) -> std::result::Result<(String, Options), Refusal> {
     let text = v["input"].as_str().ok_or(Refusal(400, "\"input\" must be a string".into()))?;
     if text.len() > MAX_TEXT {
@@ -256,6 +376,7 @@ fn request(v: &Value) -> std::result::Result<(String, Options), Refusal> {
     if let Some(k) = v["top_k"].as_u64() {
         o.sampling.top_k = k as usize;
     }
+    o.check = v["check"].as_bool().unwrap_or(false);
     o.seed = v["seed"].as_u64().unwrap_or(0);
     if let Some(l) = v.get("loudness") {
         o.loudness = l.as_f64().map(|l| l as f32);
@@ -299,7 +420,8 @@ fn speech(c: &Context, v: &Value) -> Answer {
         "aac" => "audio/aac",
         _ => "audio/flac",
     };
-    let stream = (v["stream"].as_bool().unwrap_or(false) || v["stream_format"] == "audio") && !is_podcast(v);
+    let stream =
+        (v["stream"].as_bool().unwrap_or(false) || v["stream_format"] == "audio") && !is_podcast(v) && !o.check;
     if !stream || !matches!(format, "wav" | "pcm") {
         let s = say(c, &text, &o, v)?;
         let samples = vina_engine::dsp::resample(&s.samples, s.rate, rate);
@@ -390,6 +512,17 @@ mod tests {
         assert_eq!(host_of("localhost:8088"), "localhost");
         assert_eq!(host_of("http://[::1]:80"), "::1");
         assert_eq!(host_of("evil.example"), "evil.example");
+    }
+
+    #[test]
+    fn forms_are_taken_apart() {
+        let data = b"--x\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nvi\r\n--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\n\r\nRI\r\nFF\r\n--x--\r\n";
+        let f = form("multipart/form-data; boundary=x", data).unwrap();
+        assert_eq!(f[0], ("language".into(), &b"vi"[..]));
+        assert_eq!(f[1], ("file".into(), &b"RI\r\nFF"[..]));
+        assert_eq!(f.len(), 2);
+        assert!(form("audio/wav", data).is_none());
+        assert!(form("multipart/form-data; boundary=x", b"--x\r\n").is_none());
     }
 
     #[test]

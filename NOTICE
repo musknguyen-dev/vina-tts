@@ -32,6 +32,14 @@ The voice-cloning files published with VieNeu-TTS v3 Turbo include a CAM++
 speaker encoder and the resemble-enhance denoiser. vina-tts-micro (clone.vina in
 the releases) holds them with weights rounded to 8 bits; otherwise unmodified.
 
+tinyasr (https://github.com/dkaraush/tinyasr, commit
+c2e03f26442ab2e4b9e14c3919a85eede2f86d84)
+Licensed under the Apache License, Version 2.0.
+crates/tinyasr is a copy without its C interface. Its models for listening are
+downloaded from that repository when a user adds a language; they were trained
+primarily on YODAS v3 (ESPnet, CC BY 3.0). Voice activity detection uses Silero
+VAD (https://github.com/snakers4/silero-vad, MIT).
+
 Word lists in crates/vina-g2p/src/lang came with sea-g2p, which names their
 sources: google-10000-english (en/top_words.txt) and Viet74K
 (vi/vi_bigrams.txt).

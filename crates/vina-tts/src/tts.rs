@@ -41,6 +41,10 @@ pub struct Options {
     pub loudness: Option<f32>,
     /// Scales the pauses between sentences and paragraphs.
     pub pause: f32,
+    /// Listen to every sentence and read those again that are not understood.
+    /// Needs Vietnamese for listening, see [`crate::listen`]. Not applied when
+    /// streaming.
+    pub check: bool,
     pub frontend: FrontendOptions,
 }
 
@@ -54,6 +58,7 @@ impl Default for Options {
             sampling: Sampling::default(),
             loudness: None,
             pause: 1.0,
+            check: false,
             frontend: FrontendOptions::default(),
         }
     }
@@ -202,7 +207,9 @@ fn pieces(line: &str, short: usize) -> Vec<String> {
 /// time are computed together.
 pub struct Tts {
     commands: Mutex<Sender<Command>>,
-    frontend: Frontend,
+    frontend: Arc<Frontend>,
+    #[cfg(feature = "listen")]
+    ear: Arc<crate::listen::Ear>,
     library: RwLock<Library>,
     words: RwLock<Words>,
     threads: usize,
@@ -225,7 +232,9 @@ impl Tts {
         std::thread::Builder::new().name("vina-engine".into()).spawn(move || engine.run(rx))?;
         Ok(Self {
             commands: Mutex::new(tx),
-            frontend: Frontend::new(),
+            frontend: Arc::new(Frontend::new()),
+            #[cfg(feature = "listen")]
+            ear: Arc::new(crate::listen::Ear::new(home)),
             library: RwLock::new(Library::open(home)),
             words: RwLock::new(Words::open(home)),
             threads,
@@ -238,6 +247,26 @@ impl Tts {
     /// [`crate::practice`].
     pub fn report_mistake(&self, voice: &str, text: &str) -> Result<usize> {
         crate::practice::report(&self.home, &self.frontend, voice, text)
+    }
+
+    /// Write down what is said in a mono recording. Without a language, it is
+    /// found out among those on this computer; see [`crate::listen`].
+    #[cfg(feature = "listen")]
+    pub fn hear(&self, samples: &[f32], rate: usize, language: Option<&str>) -> Result<crate::listen::Heard> {
+        self.ear.hear(samples, rate, language)
+    }
+
+    #[cfg(feature = "listen")]
+    fn can_check(&self) -> Result<()> {
+        if crate::listen::is_ready(&self.home, "vi") {
+            return Ok(());
+        }
+        err("checking needs Vietnamese for listening, a download of 39 MB: vina-tts languages add vi")
+    }
+
+    #[cfg(not(feature = "listen"))]
+    fn can_check(&self) -> Result<()> {
+        err("this program was built without listening")
     }
 
     pub fn threads(&self) -> usize {
@@ -340,6 +369,9 @@ impl Tts {
     /// `[vui]` sets the mood up to the next one or the end of the line.
     pub fn prepare(&self, script: &str, o: &Options) -> Result<Prepared> {
         o.check()?;
+        if o.check {
+            self.can_check()?;
+        }
         let usual = o.mood()?;
         let library = self.library();
         let main = library.get(&o.voice)?;
@@ -468,10 +500,15 @@ impl Tts {
             new.iter().map(job).collect()
         };
         let id = self.jobs.fetch_add(1, Ordering::Relaxed);
+        let check = o.check && !stream;
+        // What has to be read again is added at the end, so that has to be known.
+        while check && !script.rest.is_empty() {
+            self.more(&mut script)?;
+        }
         self.send(Command::Speak(Job {
             id,
             chunks: jobs(&script.chunks),
-            open: !script.rest.is_empty(),
+            open: check || !script.rest.is_empty(),
             sampling: o.sampling,
             seed: o.seed,
             stream,
@@ -480,6 +517,13 @@ impl Tts {
         }))?;
         // However this ends, the engine should not wait for more.
         let _close = Close(self, id);
+        #[cfg(feature = "listen")]
+        let events = if check {
+            let commands = self.commands.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            crate::proof::check(id, jobs(&script.chunks), events, commands, self.ear.clone(), self.frontend.clone())?
+        } else {
+            events
+        };
         let more = |script: &mut Prepared| {
             let before = script.chunks.len();
             self.more(script)?;

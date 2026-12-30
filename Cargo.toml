@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/vina-g2p", "crates/vina-engine", "crates/vina-tts"]
+# The work of others, kept as it is.
+exclude = ["crates/tinyasr"]
 
 [workspace.package]
 version = "0.2.0"

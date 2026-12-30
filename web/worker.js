@@ -46,6 +46,7 @@ async function engine(env, path, options) {
 async function visit(request, env, ctx, path) {
   const what = request.method + " " + path;
   if (what === "GET /v1/words") return json({ words: {} });
+  if (what === "GET /v1/languages") return json({ packs: [], can_add: false });
   if (what === "GET /v1/voices") return json({ voices: await voices(env, ctx) });
   if (what !== "POST /v1/audio/speech" && what !== "POST /v1/audio/subtitled")
     return refuse(401, "password", "This needs the password.");

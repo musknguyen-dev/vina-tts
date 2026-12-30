@@ -14,7 +14,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
-use vina_tts::{audio, model, podcast, srt, voices, Denoise, Error, Library, Options, Result, Speech, Tts, Words};
+use vina_tts::{
+    audio, listen, model, podcast, srt, voices, Denoise, Error, Library, Options, Result, Speech, Tts, Words,
+};
 
 const MODERN: &str = "2026-07-28";
 const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -40,6 +42,7 @@ struct Server {
     threads: usize,
     tts: Mutex<Option<Arc<Tts>>>,
     download: Arc<Mutex<Download>>,
+    ear: listen::Ear,
     /// Requests that are being worked on and have not been cancelled.
     active: Mutex<HashSet<String>>,
 }
@@ -61,6 +64,7 @@ fn send(v: Value) {
 /// Serve until the client closes the input.
 pub fn serve(home: PathBuf, threads: usize) -> Result<()> {
     let server = Arc::new(Server {
+        ear: listen::Ear::new(&home),
         home,
         threads,
         tts: Mutex::default(),
@@ -135,6 +139,7 @@ impl Server {
             "speak" => self.speak(args),
             "list_voices" => self.list_voices(),
             "clone_voice" => self.clone_voice(args),
+            "transcribe" => self.transcribe(args),
             "dub_subtitles" => self.dub(args),
             _ => self.teach(args),
         });
@@ -209,6 +214,17 @@ impl Server {
         let path = output(a, &voices::slug(&stem))?;
         let speech = srt::speak(&*self.start()?, &cues, &options(a), |_| {})?;
         save(a, &path, &speech)
+    }
+
+    fn transcribe(&self, a: &Map<String, Value>) -> Result<Value> {
+        let language = a.get("language").and_then(Value::as_str);
+        let (samples, rate) = audio::read(&resolve(need(a, "recording")?))?;
+        let heard = self.ear.hear(&samples, rate, language)?;
+        let mut answer = json!({ "text": heard.text, "language": heard.language });
+        if a.get("times").and_then(Value::as_bool).unwrap_or(false) {
+            answer["srt"] = srt::write_srt(&heard.lines()).into();
+        }
+        Ok(answer)
     }
 
     fn list_voices(&self) -> Result<Value> {
@@ -366,6 +382,19 @@ fn tools() -> Vec<Value> {
             }),
             json!(["name", "recording", "owner_agreed"]),
             false,
+        ),
+        tool(
+            "transcribe",
+            "Write down speech",
+            "Write down what is said in a recording, offline. A language has to be downloaded once by the user, about \
+             39 MB; the error says how.",
+            json!({
+                "recording": text("Path of the recording: wav, mp3, m4a, flac or ogg"),
+                "language": text("Code such as vi or en. Default: found out among the downloaded languages"),
+                "times": { "type": "boolean", "description": "Also return subtitles with times" },
+            }),
+            json!(["recording"]),
+            true,
         ),
         tool(
             "teach_word",

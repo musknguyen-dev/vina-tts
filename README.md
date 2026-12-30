@@ -75,6 +75,8 @@ vina-tts speak "Chào cả nhà, hôm nay là ngày 28/12/2026." -o chao.wav
 - **Tự cải thiện:** mô hình tự đọc, tự chấm và học từ bản đọc rõ nhất; bản mới chỉ được giữ khi thi tốt hơn bản cũ. [Cách làm](tools/improve/README.md)
 - **Tạo giọng** từ 10 đến 30 giây ghi âm, hoặc pha các giọng với nhau.
 - **Nói vào micro, ra giọng khác** ngay khi bạn ngắt hơi, tối đa 3 giọng cùng lúc.
+- **Nghe ra chữ** 73 thứ tiếng, ngay trên máy: `vina-tts listen ghi-am.mp3`. Mỗi thứ tiếng 30 đến 40 MB, chỉ tải khi bạn cần.
+- **Tự nghe lại**: `--check` nghe từng câu vừa đọc, câu nào chưa rõ thì đọc lại.
 - **Cảm xúc:** đặt `[vui]`, `[buồn]`, `[giận]`, `[ngạc nhiên]` hoặc `[dịu dàng]` trước câu. [Cách dùng](docs/huong-dan.md#cảm-xúc)
 - **Đọc đúng** số, ngày, tiền, đơn vị, viết tắt và từ tiếng Anh xen trong câu. Từ nào muốn đọc khác thì dạy một lần.
 - **Phụ đề** SRT/VTT khớp tiếng, lồng tiếng từ phụ đề, kịch bản nhiều giọng.
@@ -90,7 +92,7 @@ Cách dùng từng phần: **[Hướng dẫn](docs/huong-dan.md)**
 - Cảm xúc áp dụng cho cả câu; chưa nhấn được riêng một chữ, chưa có tiếng cười hay thì thầm.
 - Tự cải thiện cần card NVIDIA 6 GB. Nó sửa phát âm, không tạo thêm giọng mới.
 - Chỉ đọc tiếng Việt và từ tiếng Anh xen kẽ. Chỉ chạy bằng CPU; chip ARM chưa thử trên máy thật.
-- Khi nói vào micro, trình duyệt nhận dạng lời: Chrome và Edge gửi tiếng tới máy chủ của họ.
+- Khi nói vào micro mà chưa tải phần nghe tiếng Việt, trình duyệt nhận dạng lời: Chrome và Edge gửi tiếng tới máy chủ của họ. Bấm **Nhận dạng ngay trên máy** để không gửi gì đi.
 
 Chỉ tạo giọng của người đã đồng ý, và cho người nghe biết đó là giọng máy.
 

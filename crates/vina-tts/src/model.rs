@@ -208,7 +208,7 @@ pub fn pull(home: &Path, precision: Option<Precision>, progress: &mut dyn FnMut(
         let mirror = base("HF_ENDPOINT", "https://huggingface.co");
         for s in &SOURCES {
             let url = format!("{mirror}/{}/resolve/{}/{}", s.repo, s.revision, s.path);
-            fetch(&url, &raw.join(s.local), s.size, s.sha256, s.local, progress)?;
+            fetch(&url, &raw.join(s.local), s.size, Known::Sha256(s.sha256), s.local, progress)?;
         }
         progress("convert", 0, 0);
         let new = raw.join("new");
@@ -225,7 +225,7 @@ pub fn pull(home: &Path, precision: Option<Precision>, progress: &mut dyn FnMut(
     } else {
         let mirror = base("VINA_MODEL_URL", MICRO);
         for (file, size, sha256) in MICRO_FILES {
-            fetch(&format!("{mirror}/{file}"), &raw.join(file), size, sha256, file, progress)?;
+            fetch(&format!("{mirror}/{file}"), &raw.join(file), size, Known::Sha256(sha256), file, progress)?;
         }
         for (file, ..) in MICRO_FILES {
             replace(&raw.join(file), &home.join(file))?;
@@ -252,17 +252,26 @@ fn replace(new: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
+/// What a file is recognised by.
+#[cfg(feature = "cli")]
+#[derive(Clone, Copy)]
+pub(crate) enum Known {
+    Sha256(&'static str),
+    /// The name git gives to a file: the SHA-1 of its size and contents.
+    Git(&'static str),
+}
+
 /// Download one file, going on where an earlier try has stopped.
 #[cfg(feature = "cli")]
-fn fetch(
+pub(crate) fn fetch(
     url: &str,
     to: &Path,
     size: u64,
-    sha256: &str,
+    known: Known,
     name: &str,
     progress: &mut dyn FnMut(&str, u64, u64),
 ) -> Result<()> {
-    use sha2::Digest;
+    use sha2::digest::{Digest, DynDigest};
     use std::io::{Read, Write};
     use std::process::{Command, Stdio};
 
@@ -276,7 +285,10 @@ fn fetch(
         let attempt = (|| -> Result<()> {
             // Continue a partial file; its bytes still count for the hash.
             let mut file = std::fs::OpenOptions::new().create(true).read(true).append(true).open(&part)?;
-            let mut hash = sha2::Sha256::new();
+            let (mut hash, right): (Box<dyn DynDigest>, _) = match known {
+                Known::Sha256(right) => (Box::new(sha2::Sha256::new()), right),
+                Known::Git(right) => (Box::new(sha1::Sha1::new_with_prefix(format!("blob {size}\0"))), right),
+            };
             let mut have = 0u64;
             let mut buf = vec![0u8; 1 << 18];
             loop {
@@ -320,7 +332,7 @@ fn fetch(
                 return Err(Error("the connection was cut".into()));
             }
             let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-            if have != size || got != sha256 {
+            if have != size || got != right {
                 drop(file);
                 std::fs::remove_file(&part)?;
                 return Err(Error(format!("{name}: checksum mismatch")));

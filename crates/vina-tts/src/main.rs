@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use lexopt::prelude::*;
 use vina_engine::linear::Precision;
-use vina_tts::{audio, model, srt, voices, Denoise, Error, Options, Result, Speech, Tts, Words};
+use vina_tts::{audio, listen, model, srt, voices, Denoise, Error, Options, Result, Speech, Tts, Words};
 
 const HELP: &str = "\
 vina-tts - Vietnamese text-to-speech, offline, in pure Rust
@@ -31,6 +31,10 @@ USAGE
   vina-tts words                         list the words that were taught
   vina-tts forget WORD                   forget one of them
   vina-tts shrink FOLDER                 a copy of the model of less than half the size
+  vina-tts listen talk.mp3 -o talk.srt   write down what is said, in 73 languages
+  vina-tts languages                     languages for listening, and which are here
+  vina-tts languages add vi en           download some of them (30 to 40 MB each)
+  vina-tts languages remove en
   vina-tts bench                         measure the speed of this computer
 
 SPEECH OPTIONS
@@ -44,8 +48,14 @@ SPEECH OPTIONS
       --pause N          scale the pauses between sentences (default: 1)
       --seed N           another seed gives another reading (default: 0)
       --temperature N    lower is steadier, higher livelier (default: 0.8)
+      --check            listen to every sentence, read badly spoken ones again
+                         (needs: vina-tts languages add vi)
       --no-reactions     in a podcast, listeners say only what is written
       --math             read formulas
+
+LISTENING OPTIONS
+  -l, --language CODE    vi, en, zh ...; found out by itself if not given
+  -o, --output FILE      .txt, .srt or .vtt; without it the text is printed
 
 SERVER OPTIONS
       --open             show the page in the browser
@@ -81,6 +91,7 @@ struct Args {
     keep_noise: bool,
     no_reactions: bool,
     takes: usize,
+    language: Option<String>,
 }
 
 fn fail<T>(msg: impl Into<String>) -> Result<T> {
@@ -117,6 +128,8 @@ fn parse() -> std::result::Result<Option<(String, Args)>, lexopt::Error> {
             Long("pause") => a.options.pause = p.value()?.parse()?,
             Long("seed") => a.options.seed = p.value()?.parse()?,
             Long("temperature") => a.options.sampling.temperature = p.value()?.parse()?,
+            Long("check") => a.options.check = true,
+            Short('l') | Long("language") => a.language = Some(p.value()?.string()?),
             Long("math") => a.options.frontend.math = true,
             Long("host") => a.host = p.value()?.string()?,
             Long("port") => a.port = p.value()?.parse()?,
@@ -299,6 +312,54 @@ fn run(command: &str, a: Args) -> Result<()> {
             }
             Ok(())
         }
+        "listen" | "hear" => {
+            let [input] = &a.words[..] else { return fail("usage: vina-tts listen recording.mp3 [-o text.srt]") };
+            let ending = a.output.as_ref().map(|o| o.extension().unwrap_or_default().to_string_lossy().to_lowercase());
+            if ending.as_deref().is_some_and(|e| !matches!(e, "txt" | "srt" | "vtt")) {
+                return fail("the name should end in .txt, .srt or .vtt");
+            }
+            let (samples, rate) = audio::read(Path::new(input))?;
+            let start = Instant::now();
+            let heard = listen::Ear::new(&home).hear(&samples, rate, a.language.as_deref())?;
+            let text = match ending.as_deref() {
+                Some("srt") => srt::write_srt(&heard.lines()),
+                Some("vtt") => srt::write_vtt(&heard.lines()),
+                _ => format!("{}\n", heard.text),
+            };
+            match &a.output {
+                Some(o) => std::fs::write(o, text).map_err(|e| Error(format!("{}: {e}", o.display())))?,
+                None => print!("{text}"),
+            }
+            let (s, took) = (samples.len() as f64 / rate as f64, start.elapsed().as_secs_f64());
+            eprintln!("{}: {s:.1} s of speech heard in {took:.1} s", heard.language);
+            Ok(())
+        }
+        "languages" => match a.words.split_first() {
+            None => {
+                for p in &listen::PACKS {
+                    let codes = p.languages().collect::<Vec<_>>().join(" ");
+                    let note = if p.is_here(&home) { "on this computer" } else { "" };
+                    println!("{codes:<22} {:>3} MB  {note}", p.size.div_ceil(1_000_000));
+                }
+                Ok(())
+            }
+            Some((what, codes)) if !codes.is_empty() && what == "add" => {
+                let total = codes.iter().map(|c| listen::size(&home, c)).sum::<Result<u64>>()?;
+                if total == 0 {
+                    eprintln!("Already on this computer.");
+                    return Ok(());
+                }
+                eprintln!("Downloading to {}", home.display());
+                let mut show = show_progress();
+                codes.iter().try_for_each(|c| listen::pull(&home, c, &mut show))?;
+                eprintln!("\nReady.");
+                Ok(())
+            }
+            Some((what, codes)) if !codes.is_empty() && what == "remove" => {
+                codes.iter().try_for_each(|c| listen::remove(&home, c))
+            }
+            _ => fail("usage: vina-tts languages [add|remove CODE ...]"),
+        },
         "words" => {
             for (word, text) in Words::open(&home).list() {
                 println!("{word} = {}", text.as_str().unwrap_or_default());
@@ -321,7 +382,7 @@ fn run(command: &str, a: Args) -> Result<()> {
             }
             ensure(&home)?;
             let tts = open()?;
-            server::serve(tts, &a.host, a.port, a.api_key, || {
+            server::serve(tts, &home, &a.host, a.port, a.api_key, || {
                 if a.open {
                     show(&page);
                 }
@@ -463,9 +524,15 @@ fn pull(home: &Path, precision: Option<Precision>, asked: bool) -> Result<()> {
     } else {
         eprintln!("First use: downloading the model (130 MB) to {}", home.display());
     }
+    model::pull(home, precision, &mut show_progress())?;
+    eprintln!("\nReady. A vina-tts that is running uses it after a restart.");
+    Ok(())
+}
+
+fn show_progress() -> impl FnMut(&str, u64, u64) {
     let live = std::io::stderr().is_terminal();
     let mut shown = String::new();
-    model::pull(home, precision, &mut |name, have, size| {
+    move |name, have, size| {
         let line = match size {
             0 => "converting".to_string(),
             _ => format!("{name} {}%", have * 100 / size),
@@ -474,9 +541,7 @@ fn pull(home: &Path, precision: Option<Precision>, asked: bool) -> Result<()> {
             eprint!("{}{line:<40}{}", if live { "\r" } else { "" }, if live { "" } else { "\n" });
             shown = line;
         }
-    })?;
-    eprintln!("\nReady. A vina-tts that is running uses it after a restart.");
-    Ok(())
+    }
 }
 
 fn bench(home: &Path, a: &Args) -> Result<()> {

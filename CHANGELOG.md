@@ -2,6 +2,18 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- `vina-tts listen` writes down what is said in a recording, as text or subtitles, in 73
+  languages with tinyasr. It runs on your computer. A download is 30 to 40 MB and is made
+  only when you add a language: `vina-tts languages add en`.
+- `--check`, `"check"` in the API and a box on the page: every sentence is listened to and
+  read again if it was not understood. Takes about twice as long.
+- The page can recognise what you say into the microphone on the computer that runs
+  vina-tts, instead of sending the sound to the maker of the browser.
+- `/v1/audio/transcriptions` as in the OpenAI API, `/v1/languages`, and the tool
+  `transcribe` for assistants.
+
 ## 0.2.0, "vina-tts-micro" (2026-12-29)
 
 - The standard model is now vina-tts-micro: the official weights trained further and
