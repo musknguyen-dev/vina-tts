@@ -76,9 +76,11 @@ audio{width:100%;margin-top:14px;display:block}
 <header><h1>vina-tts</h1><button id="lang" type="button">English</button></header>
 <section>
   <div class="card">
-    <div class="pickrow"><label for="sample" data-t="sample"></label><select id="sample"></select><button id="pause" type="button" data-t="pause"></button><select id="mood"></select></div>
+    <div class="pickrow" id="tongues" hidden><label for="tongue" data-t="tongue"></label><select id="tongue"></select><button id="tongueAdd" type="button" hidden></button></div>
+    <p class="note" id="tongueNote" role="status" hidden></p>
+    <div class="pickrow" id="viTools"><label for="sample" data-t="sample"></label><select id="sample"></select><button id="pause" type="button" data-t="pause"></button><select id="mood"></select></div>
     <textarea id="text" aria-label="Văn bản" data-l="text" spellcheck="false">Xin chào! Đây là giọng đọc tiếng Việt của vina-tts. Bạn hãy sửa đoạn này, chọn một giọng rồi bấm Đọc.</textarea>
-    <label style="display:block;margin-top:8px"><input type="checkbox" id="podcast"> <span data-t="podcast"></span></label>
+    <label id="podcastBox" style="display:block;margin-top:8px"><input type="checkbox" id="podcast"> <span data-t="podcast"></span></label>
     <label id="checkBox" style="display:block;margin-top:8px" hidden><input type="checkbox" id="check"> <span data-t="check"></span></label>
     <p class="note" id="podcastNote" data-t="podcastNote" hidden></p>
     <div class="row bar">
@@ -161,7 +163,7 @@ audio{width:100%;margin-top:14px;display:block}
 </main>
 <script>
 const T={
-vi:{mirror:"Nói trực tiếp, ra giọng khác",mirrorNote:"Chọn tối đa 3 giọng, bật micro rồi cứ nói. Mỗi khi bạn ngắt hơi, cụm vừa nói phát ra ngay bằng các giọng đã chọn, cùng lúc.",earOwn:"Tiếng nói được nhận dạng ngay trên máy chạy vina-tts, không gửi đi nơi khác.",earWeb:"Để biết bạn nói gì, trang dùng bộ nhận dạng của trình duyệt; với Chrome và Edge, tiếng nói được gửi tới máy chủ của Google hoặc Microsoft.",earAdd:n=>`Nhận dạng ngay trên máy (tải ${n} MB)`,earLoad:n=>`Đang tải ${n}%`,check:"Tự nghe lại, đọc lại câu chưa rõ (chờ lâu hơn)",talk:"Bật micro",quiet:"Tắt micro",late:a=>`Đang nghe. Giọng mới ra sau khi bạn ngắt ${a} giây.`,noEar:"Trình duyệt chưa nhận dạng được lời nói. Hãy tắt micro ở thẻ khác nếu đang bật, dùng Chrome, hoặc đánh dấu ô đọc theo đoạn ở khung trên.",reading:"Tôi đọc từng câu ở khung phía trên, nghỉ giữa các câu (không cần nhận dạng, không gửi gì ra ngoài)",heard:"Lời nhận được, sửa lại nếu sai",remake:"Tạo lại cả đoạn để tải về",noVoice:"Không dùng",nothing:"Chưa nghe ra lời. Hãy gõ lại câu bạn vừa nói rồi bấm nút tạo lại.",pickOne:"Hãy chọn ít nhất một giọng.",outDone:a=>`Xong trong ${a} giây.`,listening:"Đang nghe",
+vi:{tongue:"Thứ tiếng",tongueAdd:n=>`Tải 30 thứ tiếng (${n} MB)`,tongueNote:"Cần tải một lần, dùng cho cả 30 thứ tiếng. Mọi việc vẫn chạy trên máy này.",mirror:"Nói trực tiếp, ra giọng khác",mirrorNote:"Chọn tối đa 3 giọng, bật micro rồi cứ nói. Mỗi khi bạn ngắt hơi, cụm vừa nói phát ra ngay bằng các giọng đã chọn, cùng lúc.",earOwn:"Tiếng nói được nhận dạng ngay trên máy chạy vina-tts, không gửi đi nơi khác.",earWeb:"Để biết bạn nói gì, trang dùng bộ nhận dạng của trình duyệt; với Chrome và Edge, tiếng nói được gửi tới máy chủ của Google hoặc Microsoft.",earAdd:n=>`Nhận dạng ngay trên máy (tải ${n} MB)`,earLoad:n=>`Đang tải ${n}%`,check:"Tự nghe lại, đọc lại câu chưa rõ (chờ lâu hơn)",talk:"Bật micro",quiet:"Tắt micro",late:a=>`Đang nghe. Giọng mới ra sau khi bạn ngắt ${a} giây.`,noEar:"Trình duyệt chưa nhận dạng được lời nói. Hãy tắt micro ở thẻ khác nếu đang bật, dùng Chrome, hoặc đánh dấu ô đọc theo đoạn ở khung trên.",reading:"Tôi đọc từng câu ở khung phía trên, nghỉ giữa các câu (không cần nhận dạng, không gửi gì ra ngoài)",heard:"Lời nhận được, sửa lại nếu sai",remake:"Tạo lại cả đoạn để tải về",noVoice:"Không dùng",nothing:"Chưa nghe ra lời. Hãy gõ lại câu bạn vừa nói rồi bấm nút tạo lại.",pickOne:"Hãy chọn ít nhất một giọng.",outDone:a=>`Xong trong ${a} giây.`,listening:"Đang nghe",
 sample:"Đoạn mẫu",choose:"Chọn một đoạn để nghe thử",short:"Ngắn",long:"Dài",podcast:"Podcast: các giọng trò chuyện tự nhiên",podcastNote:"Mỗi người một dòng, bắt đầu bằng @Tên giọng: . Viết (dạ) trong ngoặc để đệm lời khi người kia đang nói, và kết thúc câu bằng -- để người sau chen ngang.",pause:"Chèn nghỉ 1 giây",mood:"Cảm xúc",moods:["Vui","Buồn","Giận","Ngạc nhiên","Dịu dàng","Bình thường"],
 teach:"Cách đọc riêng cho từ",teachNote:"Dùng cho tên riêng, từ viết tắt hoặc ký hiệu. Ví dụ: TP.HCM, đọc là thành phố Hồ Chí Minh.",word:"Từ hoặc ký hiệu",reads:"Đọc là",save2:"Lưu cách đọc",needWord:"Hãy nhập từ và cách đọc.",saved:n=>`Đã lưu cách đọc ${n}.`,
 text:"Văn bản",speak:"Đọc",stop:"Dừng",speed:"Tốc độ",save:"Tải WAV",srt:"Tải phụ đề",again:"Đọc kiểu khác",wrong:"Báo đọc sai",wrongAsk:"Bôi đen câu đọc sai trong ô văn bản rồi bấm Báo đọc sai.",wrongDone:"Đã lưu vào danh sách luyện tập.",voice:"Giọng đọc",find:"Tìm tên, vùng, phong cách",
@@ -170,7 +172,7 @@ good:"Giống tốt",fair:"Giống vừa phải",poor:"Chưa giống lắm, nên
 making:"Đang tạo…",done:(a,b,c)=>`${a} giây tiếng nói, tạo trong ${b} giây (nhanh gấp ${c} lần thời gian thật).`,stopped:"Đã dừng.",empty:"Hãy nhập văn bản cần đọc.",
 needFile:"Cần tên giọng, bản ghi và xác nhận đồng ý.",learning:"Đang học giọng…",ready:n=>`Đã thêm giọng ${n}.`,drop:"Xóa",sure:n=>`Xóa giọng ${n}?`,none:"Không có giọng phù hợp.",down:"Không kết nối được với máy chủ.",
 needKey:"Hãy nhập đúng mật khẩu của trang này.",male:"Nam",female:"Nữ",north:"miền Bắc",central:"miền Trung",south:"miền Nam",natural:"tự nhiên",story:"kể chuyện",news:"tin tức",own:"của bạn",other:"English"},
-en:{mirror:"Speak live in another voice",mirrorNote:"Choose up to 3 voices, turn the microphone on and talk. Whenever you pause, what you have just said is heard in the chosen voices, all at once.",earOwn:"Speech is recognised on the computer that runs vina-tts and sent nowhere else.",earWeb:"To know what you said, the page uses the speech recognition of the browser; in Chrome and Edge the sound is sent to servers of Google or Microsoft.",earAdd:n=>`Recognise it on this computer (${n} MB)`,earLoad:n=>`Downloading ${n}%`,check:"Listen to it and read unclear sentences again (takes longer)",talk:"Microphone on",quiet:"Microphone off",late:a=>`Listening. The new voice came ${a} s after you paused.`,noEar:"The browser does not recognise speech right now. Turn off the microphone in other tabs, use Chrome, or tick the box for reading the text above.",reading:"I read the text in the box above, pausing after every sentence (nothing to recognise, nothing is sent)",heard:"What was heard, correct it if needed",remake:"Make it again as files",noVoice:"Not used",nothing:"No words were recognised. Type what you said and press the button below.",pickOne:"Choose at least one voice.",outDone:a=>`Done in ${a} s.`,listening:"Listening",
+en:{tongue:"Language",tongueAdd:n=>`Download 30 languages (${n} MB)`,tongueNote:"One download for all 30 languages. Everything still runs on this computer.",mirror:"Speak live in another voice",mirrorNote:"Choose up to 3 voices, turn the microphone on and talk. Whenever you pause, what you have just said is heard in the chosen voices, all at once.",earOwn:"Speech is recognised on the computer that runs vina-tts and sent nowhere else.",earWeb:"To know what you said, the page uses the speech recognition of the browser; in Chrome and Edge the sound is sent to servers of Google or Microsoft.",earAdd:n=>`Recognise it on this computer (${n} MB)`,earLoad:n=>`Downloading ${n}%`,check:"Listen to it and read unclear sentences again (takes longer)",talk:"Microphone on",quiet:"Microphone off",late:a=>`Listening. The new voice came ${a} s after you paused.`,noEar:"The browser does not recognise speech right now. Turn off the microphone in other tabs, use Chrome, or tick the box for reading the text above.",reading:"I read the text in the box above, pausing after every sentence (nothing to recognise, nothing is sent)",heard:"What was heard, correct it if needed",remake:"Make it again as files",noVoice:"Not used",nothing:"No words were recognised. Type what you said and press the button below.",pickOne:"Choose at least one voice.",outDone:a=>`Done in ${a} s.`,listening:"Listening",
 sample:"Example",choose:"Choose a text to listen to",short:"Short",long:"Long",podcast:"Podcast: the voices talk with each other",podcastNote:"One line per person, starting with @Voice name: . Put (dạ) in round brackets to say it while the other one speaks, and end a line with -- to be interrupted.",pause:"Insert 1 s pause",mood:"Mood",moods:["Happy","Sad","Angry","Surprised","Gentle","Neutral"],
 teach:"How to read a word",teachNote:"For names, abbreviations or symbols. For example: TP.HCM, read as thành phố Hồ Chí Minh.",word:"Word or symbol",reads:"Read as",save2:"Save",needWord:"Enter the word and how it is read.",saved:n=>`Saved how ${n} is read.`,
 text:"Text",speak:"Speak",stop:"Stop",speed:"Speed",save:"Download WAV",srt:"Download subtitles",again:"Another reading",wrong:"Report a mistake",wrongAsk:"Select the badly read sentence in the text box, then press Report a mistake.",wrongDone:"Added to the practice list.",voice:"Voice",find:"Search name, region, style",
@@ -183,7 +185,7 @@ const SAMPLES={short:[["Lời chào","Xin chào các bạn, rất vui được g
 long:[["Podcast: mở quán cà phê","@Hải Đăng: Chào mừng mọi người quay lại với Chuyện Cuối Tuần. Hôm nay mình có một vị khách rất đặc biệt, chị Trúc Ly.\n@Trúc Ly: Dạ, em chào anh Đăng, chào mọi người!\n@Hải Đăng: Nghe nói em vừa bỏ việc văn phòng để về quê mở quán cà phê hả?\n@Trúc Ly: Dạ đúng rồi anh. Lúc đầu ai cũng can em hết. Mẹ em còn giận em cả tuần không nói chuyện. Nhưng mà em nghĩ, nếu bây giờ mình không thử thì chắc sau này sẽ tiếc lắm. Thế là em gom hết tiền tiết kiệm, thuê một căn nhà nhỏ cạnh bờ sông.\n@Hải Đăng: Trời, gan thật! Rồi tháng đầu tiên thế nào?\n@Trúc Ly: Tháng đầu tiên lỗ sạch luôn anh. Có hôm cả ngày bán được đúng hai ly, mà một ly là --\n@Hải Đăng: Đừng nói là mẹ em mua nha?\n@Trúc Ly: Đúng rồi, mẹ em mua thật!\n\n@Hải Đăng: Thế bây giờ, nếu có bạn nào đang nghe mà cũng muốn làm như em, thì em khuyên gì?\n@Trúc Ly: Để em nghĩ đã. Em nghĩ là cứ làm nhỏ thôi, đừng vay mượn nhiều quá. Với lại phải chịu khó nói chuyện với khách, vì khách người ta quay lại là vì mình, không phải chỉ vì ly cà phê.\n@Hải Đăng: Chuẩn luôn. Cảm ơn em nhiều nhé.",1],["Kể chuyện","Hồi nhỏ, mỗi chiều hè, tôi hay theo ông ngoại ra bờ sông. Ông ngồi câu cá, còn tôi ngồi đếm mấy chiếc ghe chạy ngang. Có hôm cả buổi không được con nào, ông vẫn cười, bảo rằng đi câu là để ngồi yên một lúc.\n\nLớn lên, tôi đi làm xa, công việc nối nhau không dứt. Một lần về quê, tôi ra lại bến sông cũ. Nước vẫn chảy chậm như ngày nào, chỉ là chỗ ông ngồi đã mọc đầy cỏ. Tôi ngồi xuống đó, không câu gì cả, và hiểu ra điều ông từng nói."],["Tin tức","Sáng nay, thành phố khai trương tuyến xe buýt điện mới nối trung tâm với khu đô thị phía Đông. Tuyến dài 18 km, có 24 trạm dừng, hoạt động từ 5 giờ 30 đến 22 giờ mỗi ngày.\n\nTheo đơn vị vận hành, mười phút sẽ có một chuyến vào giờ cao điểm. Hành khách được đi miễn phí trong 30 ngày đầu, sau đó giá vé là 7.000 đồng một lượt."],["Hướng dẫn","Để pha một ly cà phê phin ngon, bạn cần 25 gam cà phê, nước sôi khoảng 95 độ và một chút kiên nhẫn.\n\nĐầu tiên, tráng phin bằng nước nóng. Cho cà phê vào, lắc nhẹ cho phẳng rồi đặt nắp gài lên. Rót một ít nước, chờ 30 giây cho cà phê nở. Sau đó rót đầy phin, đậy nắp, và đợi khoảng năm phút."]]};
 const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
-let take=null,mic=null,talk=null,round=0,lang=store.get("lang")||(navigator.language.startsWith("vi")||!navigator.language?"vi":"en"),voices=[],voice=store.get("voice")||"hai-dang",seed=0,job=null,last=null;
+let take=null,mic=null,talk=null,round=0,lang=store.get("lang")||(navigator.language.startsWith("vi")||!navigator.language?"vi":"en"),voices=[],voice=store.get("voice")||"hai-dang",tongue="vi",others=[],other=store.get("other")||"F1",seed=0,job=null,last=null;
 const t=k=>T[lang][k];
 const num=(v,d)=>v.toLocaleString(lang,{minimumFractionDigits:d,maximumFractionDigits:d});
 const plain=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d");
@@ -193,7 +195,7 @@ function words(){
   document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));
   document.querySelectorAll("[data-p]").forEach(e=>{e.placeholder=t(e.dataset.p);e.setAttribute("aria-label",t(e.dataset.p))});
   document.querySelectorAll("[data-l]").forEach(e=>e.setAttribute("aria-label",t(e.dataset.l)));
-  $("lang").textContent=t("other");earWords();samples();three();if(!talk)$("talk").textContent=t("talk");if(!mic)$("rec").textContent=t("record");$("speedv").textContent=num(+$("speed").value,2);list();
+  $("lang").textContent=t("other");earWords();tongues();samples();three();if(!talk)$("talk").textContent=t("talk");if(!mic)$("rec").textContent=t("record");$("speedv").textContent=num(+$("speed").value,2);list();
 }
 function samples(){
   const m=$("mood");m.textContent="";m.setAttribute("aria-label",t("mood"));m.append(new Option(t("mood"),""));t("moods").forEach((x,i)=>m.append(new Option(x,MOODS[i])));
@@ -239,12 +241,12 @@ async function api(path,opt={}){
 function about(v){return [v.gender,v.region,v.style].filter(Boolean).map(k=>t(k)||k).concat(v.custom?[t("own")]:[]).join(" · ")}
 function list(){
   const q=plain($("find").value).split(/\s+/).filter(Boolean),box=$("list");box.textContent="";
-  const shown=voices.filter(v=>{const all=plain(v.name+" "+["vi","en"].map(l=>[v.gender,v.region,v.style,v.custom&&"own"].map(k=>T[l][k]||"").join(" ")).join(" ")).split(/\s+/);return q.every(w=>all.some(a=>a.startsWith(w)))});
+  const vi=tongue==="vi",shown=(vi?voices:others).filter(v=>{const all=plain(v.name+" "+["vi","en"].map(l=>[v.gender,v.region,v.style,v.custom&&"own"].map(k=>T[l][k]||"").join(" ")).join(" ")).split(/\s+/);return q.every(w=>all.some(a=>a.startsWith(w)))});
   for(const v of shown){
     const d=document.createElement("div");d.className="item";
-    const b=document.createElement("button");b.type="button";b.className="voice";b.setAttribute("role","radio");b.setAttribute("aria-checked",v.id===voice);
+    const b=document.createElement("button");b.type="button";b.className="voice";b.setAttribute("role","radio");b.setAttribute("aria-checked",v.id===(vi?voice:other));
     const s=document.createElement("span"),n=document.createElement("b"),m=document.createElement("small");n.textContent=v.name;m.textContent=about(v);s.append(n,m);b.append(s);
-    b.onclick=()=>{voice=v.id;store.set("voice",voice);box.querySelectorAll(".voice").forEach(x=>x.setAttribute("aria-checked",x===b))};
+    b.onclick=()=>{if(vi)store.set("voice",voice=v.id);else store.set("other",other=v.id);box.querySelectorAll(".voice").forEach(x=>x.setAttribute("aria-checked",x===b))};
     d.append(b);
     if(v.custom){const x=document.createElement("button");x.type="button";x.className="drop";x.textContent=t("drop");x.setAttribute("aria-label",t("drop")+" "+v.name);
       x.onclick=async()=>{if(!confirm(t("sure")(v.name)))return;try{await api("/v1/voices/"+encodeURIComponent(v.id),{method:"DELETE"});await load()}catch(e){say(e.message,1)}};d.append(x)}
@@ -252,6 +254,26 @@ function list(){
   }
   if(!shown.length&&voices.length){const p=document.createElement("p");p.className="note";p.style.padding="0 10px";p.textContent=t("none");box.append(p)}
 }
+// The other languages that can be spoken.
+const TRY={en:"Hello! The train leaves at 9:30, and 15% of the seats are still free.",fr:"Bonjour ! Le train part à 9h30, et il reste encore des places.",de:"Guten Tag! Der Zug fährt um 9:30 Uhr, und es gibt noch freie Plätze.",es:"¡Hola! El tren sale a las 9:30 y todavía quedan asientos libres.",ja:"こんにちは。電車は9時30分に出発します。まだ席があります。",ko:"안녕하세요. 기차는 9시 30분에 출발합니다. 아직 자리가 있어요."};
+function tongues(){
+  const s=ears?.speech,e=$("tongue"),b=$("tongueAdd"),busy=ears?.downloading;$("tongues").hidden=!s;if(!s)return;
+  const names=new Intl.DisplayNames([lang],{type:"language"}),name=c=>{const n=names.of(c);return n[0].toUpperCase()+n.slice(1)};
+  e.textContent="";e.append(new Option(name("vi"),"vi"));
+  s.languages.map(c=>[name(c),c]).sort((a,b)=>a[0].localeCompare(b[0],lang)).forEach(x=>e.append(new Option(...x)));e.value=tongue;
+  const vi=tongue==="vi",get=!vi&&!s.ready;
+  $("viTools").hidden=$("podcastBox").hidden=!vi;$("podcastNote").hidden=!vi||!$("podcast").checked;if(!vi)$("checkBox").hidden=true;
+  b.hidden=!get||!ears.can_add;b.disabled=!!busy;b.textContent=busy?t("earLoad")(ears.percent):t("tongueAdd")(Math.round(s.size/1e6));
+  $("tongueNote").hidden=!get;$("tongueNote").textContent=t("tongueNote");
+}
+$("tongue").onchange=async()=>{
+  const e=$("text"),was=tongue;stop();tongue=$("tongue").value;seed=0;
+  // Text that was not typed by the user gives way to an example.
+  if(!e.value.trim()||e.value===e.defaultValue||e.value===TRY[was])e.value=tongue==="vi"?e.defaultValue:TRY[tongue]||"";
+  try{if(tongue!=="vi"&&!others.length)others=(await(await api("/v1/voices?language="+tongue)).json()).voices}catch(x){say(x.message,1)}
+  earWords();tongues();list();
+};
+$("tongueAdd").onclick=()=>hearing({method:"POST",headers:{"Content-Type":"application/json"},body:'{"speech":true}'}).catch(e=>{$("tongueNote").textContent=e.message});
 // Vietnamese for listening: whether it is here, and how to get it.
 let ears=null;
 const own=()=>ears?.packs.find(p=>p.languages.includes("vi"));
@@ -261,8 +283,8 @@ function earWords(){
   b.hidden=!p||p.ready||!ears.can_add;if(!p)return;b.disabled=!!busy;b.textContent=busy?t("earLoad")(ears.percent):t("earAdd")(Math.ceil(p.size/1e6)+2);
 }
 async function hearing(opt){
-  ears=await(await api("/v1/languages",opt)).json();earWords();
-  if(ears.error)$("talkNote").textContent=ears.error;
+  ears=await(await api("/v1/languages",opt)).json();earWords();tongues();
+  if(ears.error)$(ears.downloading_speech?"tongueNote":"talkNote").textContent=ears.error;
   if(ears.downloading)setTimeout(()=>hearing().catch(e=>{$("talkNote").textContent=e.message}),700);
 }
 $("earAdd").onclick=()=>hearing({method:"POST",headers:{"Content-Type":"application/json"},body:'{"language":"vi"}'}).catch(e=>{$("talkNote").textContent=e.message});
@@ -279,9 +301,10 @@ function wavOf(parts,rate){
 function stop(){if(job){job.ctl.abort();job.ctx.close().catch(()=>{});job=null}$("stop").disabled=true;$("speak").disabled=false}
 async function speak(only){
   const input=only||$("text").value;if(!input.trim())return say(t("empty"),1);
+  if(!$("tongueNote").hidden)return say(t("tongueNote"),1);
   stop();$("player").pause();$("result").hidden=true;
   const RATE=48000,me=job={ctl:new AbortController(),ctx:new AudioContext({sampleRate:RATE})};
-  const req={model:"vina-tts",input,voice,speed:+$("speed").value,seed,podcast:$("podcast").checked,check:!$("checkBox").hidden&&$("check").checked};
+  const vi=tongue==="vi",req={model:"vina-tts",input,voice:vi?voice:other,language:tongue,speed:+$("speed").value,seed,podcast:vi&&$("podcast").checked,check:!$("checkBox").hidden&&$("check").checked};
   $("speak").disabled=true;$("stop").disabled=false;say(t("making"));
   const t0=performance.now();
   try{
@@ -297,7 +320,7 @@ async function speak(only){
       const now=me.ctx.currentTime;if(at<now+.01)at=now+(at?.4:.08);src.start(at);at+=b.duration;
     }
     const took=(performance.now()-t0)/1000,len=total/RATE;
-    say(t("done")(num(len,1),num(took,1),num(len/took,1)));last=req;
+    say(t("done")(num(len,1),num(took,1),num(len/took,1)));last=req;$("wrong").hidden=!vi;
     if($("wav").href)URL.revokeObjectURL($("wav").href);
     $("player").src=$("wav").href=URL.createObjectURL(wavOf(parts,RATE));$("result").hidden=false;$("speak").disabled=false;
     setTimeout(()=>{if(job===me){me.ctx.close().catch(()=>{});job=null;$("stop").disabled=true}},Math.max(0,(at-me.ctx.currentTime)*1000)+200);

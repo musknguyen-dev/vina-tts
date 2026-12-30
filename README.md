@@ -76,6 +76,7 @@ vina-tts speak "Chào cả nhà, hôm nay là ngày 28/12/2026." -o chao.wav
 - **Tạo giọng** từ 10 đến 30 giây ghi âm, hoặc pha các giọng với nhau.
 - **Nói vào micro, ra giọng khác** ngay khi bạn ngắt hơi, tối đa 3 giọng cùng lúc.
 - **Nghe ra chữ** 73 thứ tiếng, ngay trên máy: `vina-tts listen ghi-am.mp3`. Mỗi thứ tiếng 30 đến 40 MB, chỉ tải khi bạn cần.
+- **Đọc 30 thứ tiếng khác**, như Anh, Nhật, Hàn, Pháp, Đức: `vina-tts speak "Hello" -l en -o a.wav`. Một tệp 85 MB cho tất cả, chỉ tải khi bạn dùng. [Cách dùng](docs/huong-dan.md#đọc-thứ-tiếng-khác)
 - **Tự nghe lại**: `--check` nghe từng câu vừa đọc, câu nào chưa rõ thì đọc lại.
 - **Cảm xúc:** đặt `[vui]`, `[buồn]`, `[giận]`, `[ngạc nhiên]` hoặc `[dịu dàng]` trước câu. [Cách dùng](docs/huong-dan.md#cảm-xúc)
 - **Đọc đúng** số, ngày, tiền, đơn vị, viết tắt và từ tiếng Anh xen trong câu. Từ nào muốn đọc khác thì dạy một lần.
@@ -91,7 +92,8 @@ Cách dùng từng phần: **[Hướng dẫn](docs/huong-dan.md)**
 - Mô hình là mô hình mã nguồn mở có sẵn, không phải huấn luyện từ đầu.
 - Cảm xúc áp dụng cho cả câu; chưa nhấn được riêng một chữ, chưa có tiếng cười hay thì thầm.
 - Tự cải thiện cần card NVIDIA 6 GB. Nó sửa phát âm, không tạo thêm giọng mới.
-- Chỉ đọc tiếng Việt và từ tiếng Anh xen kẽ. Chỉ chạy bằng CPU; chip ARM chưa thử trên máy thật.
+- Chưa đọc được tiếng Trung. Các thứ tiếng khác chưa có cảm xúc, podcast và giọng tự tạo.
+- Chỉ chạy bằng CPU; chip ARM chưa thử trên máy thật.
 - Khi nói vào micro mà chưa tải phần nghe tiếng Việt, trình duyệt nhận dạng lời: Chrome và Edge gửi tiếng tới máy chủ của họ. Bấm **Nhận dạng ngay trên máy** để không gửi gì đi.
 
 Chỉ tạo giọng của người đã đồng ý, và cho người nghe biết đó là giọng máy.

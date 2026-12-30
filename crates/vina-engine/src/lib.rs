@@ -5,6 +5,7 @@ pub mod bytes;
 pub mod codec;
 pub mod dsp;
 pub mod enroll;
+pub mod flow;
 pub mod linear;
 pub mod math;
 pub mod net;

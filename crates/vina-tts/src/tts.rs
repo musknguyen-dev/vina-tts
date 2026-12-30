@@ -73,7 +73,7 @@ impl Options {
             .ok_or_else(|| crate::Error(format!("unknown mood \"{name}\"; there are {}", known())))
     }
 
-    fn check(&self) -> Result<()> {
+    pub(crate) fn check(&self) -> Result<()> {
         let s = &self.sampling;
         if !Stretcher::SPEEDS.contains(&self.speed) {
             return err("speed must be between 0.5 and 2.5");

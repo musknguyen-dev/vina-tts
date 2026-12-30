@@ -40,6 +40,16 @@ downloaded from that repository when a user adds a language; they were trained
 primarily on YODAS v3 (ESPnet, CC BY 3.0). Voice activity detection uses Silero
 VAD (https://github.com/snakers4/silero-vad, MIT).
 
+Supertonic 3 (https://huggingface.co/Supertone/supertonic-3, revision
+3cadd1ee6394adea1bd021217a0e650ede09a323), Supertone Inc.
+The weights and voices are licensed under the OpenRAIL-M licence, with use
+restrictions that also bind whoever receives them. langs.vina, downloaded when
+a user first asks for another language than Vietnamese, holds them modified by
+this project: repacked and rounded to 6 and 8 bits. The licence is inside that
+file and at the address above. crates/vina-engine/src/flow.rs runs the same
+network design; crates/vina-tts/src/langs.rs cleans text by the rules of their
+example code (MIT, Copyright (c) 2025 Supertone Inc.).
+
 Word lists in crates/vina-g2p/src/lang came with sea-g2p, which names their
 sources: google-10000-english (en/top_words.txt) and Viet74K
 (vi/vi_bigrams.txt).

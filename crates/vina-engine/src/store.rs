@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 
 use crate::bytes::{Bytes, Pod};
 use crate::linear::{Linear, Precision};
+use crate::pool::Pool;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -231,6 +232,33 @@ impl Store {
 
     pub fn floats(&mut self, name: &str, len: usize, make: impl FnOnce(&Raw) -> Result<Vec<f32>>) -> Result<Vec<f32>> {
         Ok(self.values(name, len, make)?.as_slice().to_vec())
+    }
+
+    /// Numbers of a file that cannot be made here.
+    pub fn numbers(&mut self, name: &str, len: usize) -> Result<Vec<f32>> {
+        self.floats(name, len, |_| err(format!("{name} is missing")))
+    }
+
+    /// The same, stored as bfloat16.
+    pub fn halves(&mut self, name: &str, len: usize) -> Result<Vec<f32>> {
+        let b = self.values::<u16>(name, len, |_| err(format!("{name} is missing")))?;
+        Ok(b.as_slice::<u16>().iter().map(|v| from_bf16(*v)).collect())
+    }
+
+    /// A matrix as [`Linear::from_groups`] takes it, or one that was not rounded.
+    pub fn grouped(
+        &mut self,
+        pool: &Pool,
+        name: &str,
+        (outputs, inputs): (usize, usize),
+        precision: Precision,
+    ) -> Result<Linear> {
+        let b = self.blob(name, |_| err(format!("{name} is missing")))?;
+        if b.len() == outputs * inputs * 4 {
+            return Ok(Linear::new(b.as_slice(), outputs, inputs, precision));
+        }
+        Linear::from_groups(pool, b.as_slice(), outputs, inputs, precision)
+            .ok_or_else(|| Error(format!("{name} has the wrong size")))
     }
 
     pub fn linear(

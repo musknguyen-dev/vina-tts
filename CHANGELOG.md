@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## Unreleased
 
+- 30 more languages for speaking: `vina-tts speak "Hello" -l en`, `"language"` in the API, a
+  list on the page and `language` for assistants. One file of 85 MB holds them all and is
+  downloaded when you first use one. It is Supertonic 3 rounded to 6 bits, run by our own
+  Rust code. Numbers, times and percentages are read in words of each language.
 - `vina-tts listen` writes down what is said in a recording, as text or subtitles, in 73
   languages with tinyasr. It runs on your computer. A download is 30 to 40 MB and is made
   only when you add a language: `vina-tts languages add en`.

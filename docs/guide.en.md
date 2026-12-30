@@ -140,6 +140,21 @@ vina-tts speak -f story.txt --check -o story.mp3
 
 Every sentence is heard after it is spoken. One that sounds different is read again, three times at most, and the clearest reading is kept. This takes about twice as long, and there is no sound until all is done. Rare names and foreign words may still be misheard though they are read well.
 
+## Other languages
+
+```sh
+vina-tts speak "The train leaves at 9:30." -l en -o train.wav
+vina-tts speak -f bonjour.txt -l fr -v M1 -o bonjour.mp3
+vina-tts languages add speech           # download it beforehand, if you like
+vina-tts languages remove speech
+```
+
+The first use downloads one file of 85 MB for all 30 languages: Arabic, Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Latvian, Lithuanian, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, Turkish and Ukrainian. Nothing more is downloaded for Vietnamese alone.
+
+There are 10 voices: F1 to F5 are women, M1 to M5 are men. Numbers, times, percentages, dollars and euros are read in words of the language. `--steps 4` is twice as fast and a little less clear. Moods, podcasts, pause marks, your own voices and `--check` are for Vietnamese only.
+
+The model is Supertonic 3 by Supertone, rounded to 6 bits, under the OpenRAIL-M licence: do not use it to impersonate or deceive, and tell listeners that they hear a machine.
+
 ## MCP
 
 AI assistants that know [MCP](https://modelcontextprotocol.io) can use vina-tts on your computer:
@@ -169,12 +184,12 @@ Point any client of OpenAI's speech API at `http://localhost:8088/v1`.
 
 | Path | Purpose |
 |---|---|
-| `POST /v1/audio/speech` | `input`, `voice`, `speed`, `response_format`, `stream`; also `seed`, `temperature`, `pause`, `loudness`, `podcast`, `check` |
+| `POST /v1/audio/speech` | `input`, `voice`, `speed`, `response_format`, `stream`; also `seed`, `temperature`, `pause`, `loudness`, `podcast`, `check`, `language`, `steps` |
 | `POST /v1/audio/subtitled` | Audio with the time of every sentence |
 | `POST /v1/audio/transcriptions` | Speech to text as in the OpenAI API: `file`, `language`, `response_format` (`json`, `verbose_json`, `text`, `srt`, `vtt`) |
-| `GET /v1/languages` | The languages for listening |
-| `POST /v1/languages` | Download one more: `language` |
-| `GET /v1/voices` | List voices |
+| `GET /v1/languages` | The languages for listening and for speaking |
+| `POST /v1/languages` | Download one more for listening: `language`; or 30 for speaking: `"speech": true` |
+| `GET /v1/voices` | List voices; `?language=en` for other languages |
 | `POST /v1/voices?name=NAME` | Learn a voice from the recording in the body |
 | `DELETE /v1/voices/{id}` | Delete one of your voices |
 | `GET /v1/words` | The words that were taught |

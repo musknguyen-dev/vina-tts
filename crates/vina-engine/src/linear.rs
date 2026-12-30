@@ -113,6 +113,28 @@ fn small_value(v: f32, scale: f32) -> i8 {
     (v / scale).round_ties_even().clamp(-8.0, 7.0) as i8
 }
 
+/// One panel in 8 bits from its 16 rows, the same as in [`Linear::new`].
+fn pack_i8(w: &[f32], inputs: usize, panel: &mut [u8]) {
+    for (n, out) in panel.chunks_mut(HEAD + BLOCK * NR).enumerate() {
+        let (head, body) = out.split_at_mut(HEAD);
+        for (o, w) in w.chunks_exact(inputs).enumerate() {
+            let w = &w[n * BLOCK..inputs.min((n + 1) * BLOCK)];
+            let max = w.iter().fold(0f32, |m, v| m.max(v.abs()));
+            let inv = if max > 0.0 { 127.0 / max } else { 0.0 };
+            let mut sum = 0i32;
+            for (w, out) in w.chunks(4).zip(body.chunks_exact_mut(4 * NR)) {
+                for (w, out) in w.iter().zip(&mut out[o * 4..]) {
+                    let v = (w * inv).round_ties_even() as i8;
+                    *out = v as u8;
+                    sum += v as i32;
+                }
+            }
+            head[o * 4..][..4].copy_from_slice(&(max / 127.0).to_le_bytes());
+            head[(NR + o) * 4..][..4].copy_from_slice(&(128 * sum).to_le_bytes());
+        }
+    }
+}
+
 impl Linear {
     /// `w` is row-major, `outputs x inputs`, as PyTorch stores it.
     pub fn new(w: &[f32], outputs: usize, inputs: usize, precision: Precision) -> Self {
@@ -184,6 +206,53 @@ impl Linear {
             }
         };
         Self { inputs, outputs, precision, data }
+    }
+
+    /// Weights as the model file for other languages keeps them: a bfloat16
+    /// scale per output and 32 inputs, then the values of each output in 6 bits
+    /// (plus 32, four in three bytes) or in 8. They run in one of the other forms.
+    pub fn from_groups(pool: &Pool, bytes: &[u8], outputs: usize, inputs: usize, precision: Precision) -> Option<Self> {
+        let groups = inputs.div_ceil(SMALL);
+        let len = [SMALL * 3 / 4, SMALL].into_iter().find(|len| bytes.len() == outputs * groups * (2 + len))?;
+        let (scales, values) = bytes.split_at(outputs * groups * 2);
+        let row = |o: usize, y: &mut [f32]| {
+            let scales = scales[o * groups * 2..].chunks_exact(2);
+            let values = values[o * groups * len..].chunks_exact(len);
+            for ((y, s), v) in y.chunks_mut(SMALL).zip(scales).zip(values) {
+                let scale = from_bf16(u16::from_le_bytes([s[0], s[1]]));
+                let mut all = [0f32; SMALL];
+                if len == SMALL {
+                    all.iter_mut().zip(v).for_each(|(y, v)| *y = scale * *v as i8 as f32);
+                    y.copy_from_slice(&all[..y.len()]);
+                    continue;
+                }
+                for (y, v) in all.chunks_exact_mut(4).zip(v.chunks_exact(3)) {
+                    let v = u32::from_le_bytes([v[0], v[1], v[2], 0]);
+                    for (k, y) in y.iter_mut().enumerate() {
+                        *y = scale * ((v >> (6 * k) & 63) as i32 - 32) as f32;
+                    }
+                }
+                y.copy_from_slice(&all[..y.len()]);
+            }
+        };
+        if precision != Precision::I8 {
+            let mut w = vec![0f32; outputs * inputs];
+            w.chunks_mut(inputs).enumerate().for_each(|(o, y)| row(o, y));
+            return Some(Self::new(&w, outputs, inputs, precision));
+        }
+        let size = panel_bytes(precision, inputs);
+        let mut data = vec![0u8; outputs.div_ceil(NR) * size];
+        let all = Shared2::new(&mut data);
+        pool.run(outputs.div_ceil(NR), |p| {
+            // SAFETY: every panel is written by one task.
+            let panel = unsafe { all.slice(p * size, size) };
+            let mut w = vec![0f32; NR * inputs];
+            for (o, y) in w.chunks_mut(inputs).enumerate().take(outputs - p * NR) {
+                row(p * NR + o, y);
+            }
+            pack_i8(&w, inputs, panel);
+        });
+        Self::from_packed(Bytes::from_slice(&data), outputs, inputs, precision)
     }
 
     /// Wrap weights packed earlier by [`Linear::new`].
@@ -1196,6 +1265,44 @@ mod tests {
                 s as f32 / u32::MAX as f32 * 2.0 - 1.0
             })
             .collect()
+    }
+
+    #[test]
+    fn groups_are_read_as_they_were_written() {
+        let pool = Pool::new(4);
+        // The last group and the last panel are not full.
+        let (outputs, inputs) = (NR + 3, 2 * SMALL + 5);
+        let groups = inputs.div_ceil(SMALL);
+        let scale = |o: usize, g: usize| 0.25 * (1 + (o + g) % 3) as f32;
+        for bits in [6, 8] {
+            let half = 1i32 << (bits - 1);
+            let value = |o: usize, i: usize| (o * 31 + i * 7) as i32 % (2 * half) - half;
+            let mut bytes = Vec::new();
+            for o in 0..outputs {
+                for g in 0..groups {
+                    bytes.extend(&scale(o, g).to_bits().to_le_bytes()[2..]);
+                }
+            }
+            for o in 0..outputs {
+                for four in (0..groups * SMALL).step_by(4) {
+                    let v = std::array::from_fn::<i32, 4, _>(|k| value(o, four + k));
+                    if bits == 8 {
+                        bytes.extend(v.map(|v| v as i8 as u8));
+                    } else {
+                        let all = v.iter().rev().fold(0u32, |a, v| a << 6 | (v + 32) as u32);
+                        bytes.extend(&all.to_le_bytes()[..3]);
+                    }
+                }
+            }
+            let want: Vec<f32> = (0..outputs * inputs)
+                .map(|k| scale(k / inputs, k % inputs / SMALL) * value(k / inputs, k % inputs) as f32)
+                .collect();
+            let read = |p| Linear::from_groups(&pool, &bytes, outputs, inputs, p).unwrap().unpack();
+            assert_eq!(read(Precision::F32), want, "{bits} bits");
+            assert_eq!(read(Precision::I8), Linear::new(&want, outputs, inputs, Precision::I8).unpack());
+            bytes.pop();
+            assert!(Linear::from_groups(&pool, &bytes, outputs, inputs, Precision::I8).is_none());
+        }
     }
 
     #[test]
