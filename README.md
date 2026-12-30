@@ -47,7 +47,7 @@ Nghe thử: [12 thứ tiếng](docs/samples/thu-tieng.mp3). Mô hình là Supert
 | Cảm xúc trong văn bản | **5 sắc thái cho cả câu** | chưa có | chưa có | 3 âm thanh |
 | Giọng có sẵn | 25 | 10 | 25 | 25 |
 | Tạo giọng từ bản ghi âm | có | chưa có | có | có |
-| Cài đặt | một tệp 17 MB và mô hình | thêm một tệp 85 MB | một tệp 17 MB và mô hình | Python, các gói và mô hình |
+| Cài đặt | một tệp 21 MB và mô hình | thêm một tệp 85 MB | một tệp 17 MB và mô hình | Python, các gói và mô hình |
 | Văn bản của bạn | ở lại trên máy | ở lại trên máy | ở lại trên máy | ở lại trên máy |
 | Chi phí | miễn phí | miễn phí | miễn phí | miễn phí |
 | Mã nguồn | mở | mở | mở | mở |

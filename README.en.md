@@ -47,7 +47,7 @@ Listen: [12 languages](docs/samples/thu-tieng.mp3). The model is Supertonic 3 by
 | Feelings in the text | **5 moods for whole sentences** | none | none | 3 sounds |
 | Built-in voices | 25 | 10 | 25 | 25 |
 | Voice from a recording | yes | no | yes | yes |
-| Setup | one 17 MB program and the model | one more file of 85 MB | one 17 MB program and the model | Python, packages and the model |
+| Setup | one 21 MB program and the model | one more file of 85 MB | one 17 MB program and the model | Python, packages and the model |
 | Your text | stays on your computer | stays on your computer | stays on your computer | stays on your computer |
 | Cost | free | free | free | free |
 | Source code | open | open | open | open |
