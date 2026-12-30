@@ -34,7 +34,7 @@ vina-tts speak "Hello! The train leaves at 9:30." -l en -o hello.wav
 
 Nghe thử: [12 thứ tiếng](docs/samples/thu-tieng.mp3). Mô hình là Supertonic 3 của Supertone, nén còn 6 bit và chạy bằng mã Rust của dự án này.
 
-## So sánh với VieNeu-TTS
+## Bảng so sánh
 
 | | **vina-tts-micro** | **vina-tts-langs** | vina-tts 0.1.0 | VieNeu v3 Turbo |
 |---|---|---|---|---|
