@@ -27,7 +27,7 @@ export default {
       return request.method === "POST" ? enter(request, env) : json({ trial: true, sitekey: env.TURNSTILE_SITEKEY, most: MOST });
     }
     if (path !== "/health" && !path.startsWith("/v1/")) return env.ASSETS.fetch(request);
-    if (trial && !request.headers.get("Authorization")) return visit(request, env, ctx, path);
+    if (trial && !request.headers.get("Authorization")) return visit(request, env, ctx, url);
     const headers = new Headers(request.headers);
     headers.delete("Origin");
     return engine(env, path + url.search, { method: request.method, headers, body: request.body });
@@ -43,11 +43,11 @@ async function engine(env, path, options) {
 }
 
 // What visitors without the password may do. Nothing of theirs is kept.
-async function visit(request, env, ctx, path) {
-  const what = request.method + " " + path;
+async function visit(request, env, ctx, url) {
+  const path = url.pathname, what = request.method + " " + path;
   if (what === "GET /v1/words") return json({ words: {} });
-  if (what === "GET /v1/languages") return json({ packs: [], can_add: false });
-  if (what === "GET /v1/voices") return json({ voices: await voices(env, ctx) });
+  if (what === "GET /v1/languages") return json({ packs: [], can_add: false, speech: await spoken(env, ctx) });
+  if (what === "GET /v1/voices") return json({ voices: await voices(env, ctx, url.searchParams.get("language")) });
   if (what !== "POST /v1/audio/speech" && what !== "POST /v1/audio/subtitled")
     return refuse(401, "password", "This needs the password.");
   if (!(await known(request, env))) return refuse(401, "robot", "Please confirm that you are not a robot.");
@@ -62,11 +62,13 @@ async function visit(request, env, ctx, path) {
   const input = typeof asked?.input === "string" ? asked.input.trim() : "";
   if (!input) return refuse(400, "bad", "\"input\" is empty.");
   if ([...input].length > MOST) return refuse(413, "long", `At most ${MOST} characters.`);
+  const language = String(asked.language || "vi"), foreign = language !== "vi";
+  if (foreign && !(await spoken(env, ctx))?.languages.includes(language)) return refuse(400, "language", "No such language.");
   // Also those that a script names, as in "@Name: text", so that voices which
   // somebody added with the password stay theirs.
   const plain = x => x.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "");
-  const allowed = new Set((await voices(env, ctx)).flatMap(v => [plain(v.id), plain(v.name)]));
-  const named = [...input.matchAll(/^[\s\u0085]*@([^:\n]*):/gm)].map(m => m[1]);
+  const allowed = new Set((await voices(env, ctx, language)).flatMap(v => [plain(v.id), plain(v.name)]));
+  const named = foreign ? [] : [...input.matchAll(/^[\s\u0085]*@([^:\n]*):/gm)].map(m => m[1]);
   if (![String(asked.voice), ...named].every(n => allowed.has(plain(n)))) return refuse(400, "voice", "No such voice.");
 
   const quota = env.QUOTA.get(env.QUOTA.idFromName("all")), who = await visitor(request, env), cost = weigh(input);
@@ -74,7 +76,7 @@ async function visit(request, env, ctx, path) {
   if (no) return refuse(429, no, "Too many requests.");
   // Written anew: only what is listed here reaches the engine.
   const body = JSON.stringify({
-    input, voice: asked.voice, podcast: asked.podcast === true,
+    input, voice: asked.voice, language, podcast: !foreign && asked.podcast === true,
     speed: Math.min(1.6, Math.max(0.7, +asked.speed || 1)), seed: Math.abs(Math.trunc(+asked.seed || 0)),
     response_format: path.endsWith("speech") ? "pcm" : "wav", sample_rate: 48000, stream: true,
   });
@@ -84,23 +86,28 @@ async function visit(request, env, ctx, path) {
   return answer.status === 401 ? refuse(503, "down", "The trial is not set up.") : answer;
 }
 
-// Signs and numbers are spoken much longer than they are written, pauses too.
+// Signs and numbers are spoken much longer than they are written, pauses too,
+// and so are the characters of Japanese and Korean.
 function weigh(input) {
   let cost = 0;
-  for (const c of input) cost += /[\p{L}\p{M}\s.,!?:;"'()\[\]@-]/u.test(c) ? 1 : 8;
+  for (const c of input) cost += /[\p{L}\p{M}\s.,!?:;"'()\[\]@-]/u.test(c) ? (/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u.test(c) ? 3 : 1) : 8;
   for (const [, n] of input.matchAll(/\[[^\]\d]*([\d.,]+)[^\]]*\]/g)) cost += 20 * Math.min(10, parseFloat(n.replace(",", ".")) || 0);
   return Math.ceil(cost);
 }
 
 // The built-in voices, asked for once an hour so that the engine may sleep.
-async function voices(env, ctx) {
-  const cache = caches.default, key = env.ENGINE + "/trial-voices", kept = await cache.match(key);
+const voices = async (env, ctx, language) =>
+  (await ask(env, ctx, language && language !== "vi" ? "/v1/voices?language=en" : "/v1/voices", a => a.voices.filter(v => !v.custom))) || [];
+// The languages besides Vietnamese, if the engine has the model for them.
+const spoken = (env, ctx) => ask(env, ctx, "/v1/languages", a => (a.speech?.ready ? a.speech : null));
+async function ask(env, ctx, path, pick) {
+  const cache = caches.default, key = env.ENGINE + "/trial/0.3.0" + path, kept = await cache.match(key);
   if (kept) return kept.json();
-  const answer = await engine(env, "/v1/voices", { headers: { Authorization: "Bearer " + env.ENGINE_KEY } });
-  if (!answer.ok) return [];
-  const list = (await answer.json()).voices.filter(v => !v.custom);
-  ctx.waitUntil(cache.put(key, Response.json(list, { headers: { "Cache-Control": "max-age=3600" } })));
-  return list;
+  const answer = await engine(env, path, { headers: { Authorization: "Bearer " + env.ENGINE_KEY } });
+  if (!answer.ok) return null;
+  const value = pick(await answer.json());
+  if (value) ctx.waitUntil(cache.put(key, Response.json(value, { headers: { "Cache-Control": "max-age=3600" } })));
+  return value;
 }
 
 // One household has one IPv4 address or one /64 of IPv6.
