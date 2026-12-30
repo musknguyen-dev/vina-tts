@@ -2,9 +2,9 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.3.0, "vina-tts-langs" (2026-12-30)
 
-- 30 more languages for speaking: `vina-tts speak "Hello" -l en`, `"language"` in the API, a
+- vina-tts-langs: 30 more languages for speaking: `vina-tts speak "Hello" -l en`, `"language"` in the API, a
   list on the page and `language` for assistants. One file of 85 MB holds them all and is
   downloaded when you first use one. It is Supertonic 3 rounded to 6 bits, run by our own
   Rust code. Numbers, times and percentages are read in words of each language.

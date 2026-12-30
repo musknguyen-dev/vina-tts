@@ -18,7 +18,7 @@ pub const SIZE: u64 = 85_118_464;
 #[cfg(feature = "cli")]
 const SHA256: &str = "faf9fb91b234fea37101a5ddd5e867c15270f9e1b25518b44df46ea53964f6e8";
 #[cfg(feature = "cli")]
-const FROM: &str = "https://github.com/musknguyen-dev/vina-tts/releases/download/langs-1";
+const FROM: &str = "https://github.com/musknguyen-dev/vina-tts/releases/download/v0.3.0";
 
 /// The codes of the languages.
 pub const LANGUAGES: [&str; 30] = [

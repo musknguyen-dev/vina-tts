@@ -24,8 +24,8 @@ name = "vina-tts"
 required-features = ["cli"]
 
 [dependencies]
-vina-engine = { path = "../vina-engine", version = "0.2.0" }
-vina-g2p = { path = "../vina-g2p", version = "0.2.0" }
+vina-engine = { path = "../vina-engine", version = "0.3.0" }
+vina-g2p = { path = "../vina-g2p", version = "0.3.0" }
 tinyasr = { path = "../tinyasr", version = "0.1.0", optional = true }
 serde_json = { version = "1", features = ["preserve_order"] }
 miniz_oxide = "0.8"

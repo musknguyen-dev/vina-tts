@@ -9,6 +9,8 @@
 - [Cách đọc riêng cho từ](#cách-đọc-riêng-cho-từ)
 - [Podcast](#podcast)
 - [Tạo giọng từ bản ghi âm](#tạo-giọng-từ-bản-ghi-âm)
+- [Nghe ra chữ](#nghe-ra-chữ)
+- [Đọc thứ tiếng khác](#đọc-thứ-tiếng-khác)
 - [Tự cải thiện](#tự-cải-thiện)
 - [MCP](#mcp)
 - [API](#api)

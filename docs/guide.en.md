@@ -10,6 +10,8 @@
 - [Podcasts](#podcasts)
 - [Cloning a voice](#cloning-a-voice)
 - [Getting better](#getting-better)
+- [Speech to text](#speech-to-text)
+- [Other languages](#other-languages)
 - [MCP](#mcp)
 - [API](#api)
 - [In Rust](#in-rust)
