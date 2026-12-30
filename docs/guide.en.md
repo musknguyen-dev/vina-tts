@@ -10,6 +10,8 @@
 - [Podcasts](#podcasts)
 - [Cloning a voice](#cloning-a-voice)
 - [Getting better](#getting-better)
+- [Speech to text](#speech-to-text)
+- [Other languages](#other-languages)
 - [MCP](#mcp)
 - [API](#api)
 - [In Rust](#in-rust)
@@ -117,6 +119,44 @@ With 9 sample recordings, 4 sentences each in 3 rounds, Whisper large-v3 mishear
 
 When a sentence is badly read, select it on the page and press **Report a mistake**. It is kept on the computer that runs vina-tts and practised first in the next round. How to run one: [tools/improve](../tools/improve/README.md).
 
+## Speech to text
+
+```sh
+vina-tts languages                      # 73 languages, and which are on this computer
+vina-tts languages add vi en            # download Vietnamese and English, 30 to 40 MB a pack
+vina-tts listen recording.mp3           # print what is said
+vina-tts listen film.mp3 -o film.srt    # make subtitles, or .vtt, .txt
+vina-tts listen talk.mp3 -l en          # name the language
+vina-tts languages remove en
+```
+
+Nothing is downloaded until you add a language. Without `-l`, the language is found out among those you have. All of it runs on your computer; nothing is sent anywhere.
+
+On the page, press **Recognise it on this computer** to have the microphone use this instead of the browser.
+
+### Listening to itself
+
+```sh
+vina-tts speak -f story.txt --check -o story.mp3
+```
+
+Every sentence is heard after it is spoken. One that sounds different is read again, three times at most, and the clearest reading is kept. This takes about twice as long, and there is no sound until all is done. Rare names and foreign words may still be misheard though they are read well.
+
+## Other languages
+
+```sh
+vina-tts speak "The train leaves at 9:30." -l en -o train.wav
+vina-tts speak -f bonjour.txt -l fr -v M1 -o bonjour.mp3
+vina-tts languages add speech           # download it beforehand, if you like
+vina-tts languages remove speech
+```
+
+The first use downloads one file of 85 MB for all 30 languages: Arabic, Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Latvian, Lithuanian, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, Turkish and Ukrainian. Nothing more is downloaded for Vietnamese alone.
+
+There are 10 voices: F1 to F5 are women, M1 to M5 are men. Numbers, times, percentages, dollars and euros are read in words of the language. `--steps 4` is twice as fast and a little less clear. Moods, podcasts, pause marks, your own voices and `--check` are for Vietnamese only.
+
+The model is Supertonic 3 by Supertone, rounded to 6 bits, under the OpenRAIL-M licence: do not use it to impersonate or deceive, and tell listeners that they hear a machine.
+
 ## MCP
 
 AI assistants that know [MCP](https://modelcontextprotocol.io) can use vina-tts on your computer:
@@ -135,6 +175,7 @@ Restart the assistant and say, for example, "Read this with the voice Trúc Ly a
 | `list_voices` | List voices |
 | `dub_subtitles` | Dub from an `.srt` file |
 | `clone_voice` | Learn a voice from a recording, once its owner has agreed |
+| `transcribe` | Write down what is said in a recording |
 | `teach_word` | Teach how to read a word |
 
 Files go to the folder `vina-tts` in your home folder; existing files are never replaced. Speech is made on your computer, but what you write to an assistant still goes to that assistant.
@@ -145,9 +186,12 @@ Point any client of OpenAI's speech API at `http://localhost:8088/v1`.
 
 | Path | Purpose |
 |---|---|
-| `POST /v1/audio/speech` | `input`, `voice`, `speed`, `response_format`, `stream`; also `seed`, `temperature`, `pause`, `loudness`, `podcast` |
+| `POST /v1/audio/speech` | `input`, `voice`, `speed`, `response_format`, `stream`; also `seed`, `temperature`, `pause`, `loudness`, `podcast`, `check`, `language`, `steps` |
 | `POST /v1/audio/subtitled` | Audio with the time of every sentence |
-| `GET /v1/voices` | List voices |
+| `POST /v1/audio/transcriptions` | Speech to text as in the OpenAI API: `file`, `language`, `response_format` (`json`, `verbose_json`, `text`, `srt`, `vtt`) |
+| `GET /v1/languages` | The languages for listening and for speaking |
+| `POST /v1/languages` | Download one more for listening: `language`; or 30 for speaking: `"speech": true` |
+| `GET /v1/voices` | List voices; `?language=en` for other languages |
 | `POST /v1/voices?name=NAME` | Learn a voice from the recording in the body |
 | `DELETE /v1/voices/{id}` | Delete one of your voices |
 | `GET /v1/words` | The words that were taught |

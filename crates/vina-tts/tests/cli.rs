@@ -38,6 +38,7 @@ fn explains_mistakes() {
     for (args, hint) in [
         (&["speak", "xin chào", "-o", "x.exe"][..], ".wav, .mp3"),
         (&["dance"], "unknown command"),
+        (&["languages", "add", "xx"], "no language"),
         (&["remove", "hai dang"], "not one of your own voices"),
     ] {
         let o = run(&home, args);
@@ -83,7 +84,8 @@ fn a_smaller_copy_speaks() {
     let size = |dir: &Path| {
         ["speech.vina", "clone.vina"].iter().map(|f| std::fs::metadata(dir.join(f)).unwrap().len()).sum::<u64>()
     };
-    assert!(size(&small) * 2 < size(&home), "{} of {}", size(&small), size(&home));
+    // The standard model is this small already.
+    assert!(size(&small) < 140_000_000, "{} of {}", size(&small), size(&home));
     let wav = small.join("a.wav");
     let o = run(&small, &["speak", "Xin chào Việt Nam. Hôm nay trời đẹp.", "-o", wav.to_str().unwrap()]);
     assert!(o.status.success(), "{}", text(&o.stderr));
@@ -93,6 +95,23 @@ fn a_smaller_copy_speaks() {
     assert!(o.status.success(), "{}", text(&o.stderr));
     let o = run(&small, &["shrink", small.to_str().unwrap()]);
     assert!(!o.status.success() && text(&o.stderr).contains("folder of its own"));
+}
+
+#[test]
+fn hears_what_it_says() {
+    let Some(home) = std::env::var_os("VINA_TEST_HOME").map(PathBuf::from) else { return };
+    if !home.join("listen/vi.tzf").is_file() {
+        return;
+    }
+    let dir = folder("hears");
+    let (wav, srt) = (dir.join("a.wav"), dir.join("a.srt"));
+    let said = "Sáng nay trời mưa to. Chúng tôi ở nhà nấu cơm.";
+    let o = run(&home, &["speak", said, "--check", "-o", wav.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let o = run(&home, &["listen", wav.to_str().unwrap(), "-l", "vi", "-o", srt.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let heard = std::fs::read_to_string(&srt).unwrap().to_lowercase();
+    assert!(heard.contains("trời mưa to") && heard.contains("nấu cơm") && heard.contains(" --> "), "{heard}");
 }
 
 /// An assistant talks to the program over its standard input and output.

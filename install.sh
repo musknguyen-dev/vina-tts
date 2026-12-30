@@ -129,6 +129,7 @@ add_to_path
 add_launcher
 say ""
 say "  vina-tts serve --open    the web page, also in your list of applications"
+say "  vina-tts speak Hello -l en -o hello.wav    30 more languages (85 MB on first use)"
 say "  vina-tts mcp add         let Claude, Cursor and other assistants use it"
 say ""
 if [ $model = no ]; then exit; fi

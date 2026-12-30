@@ -9,6 +9,8 @@
 - [Cách đọc riêng cho từ](#cách-đọc-riêng-cho-từ)
 - [Podcast](#podcast)
 - [Tạo giọng từ bản ghi âm](#tạo-giọng-từ-bản-ghi-âm)
+- [Nghe ra chữ](#nghe-ra-chữ)
+- [Đọc thứ tiếng khác](#đọc-thứ-tiếng-khác)
 - [Tự cải thiện](#tự-cải-thiện)
 - [MCP](#mcp)
 - [API](#api)
@@ -126,6 +128,44 @@ Chương trình tự chọn đoạn tốt nhất, lọc ồn khi cần, cắt ti
 
 Trên 9 bản ghi mẫu, 4 câu mỗi giọng, tạo 3 lượt, Whisper large-v3 nghe sai 6,3% số chữ, ngang với các giọng có sẵn. Chữ đầu câu là chỗ dễ hỏng nhất: sai 14%, giảm từ 28% nhờ thêm khoảng lặng sau bản mẫu.
 
+## Nghe ra chữ
+
+```sh
+vina-tts languages                      # 73 thứ tiếng, và thứ tiếng nào đã có trên máy
+vina-tts languages add vi en            # tải tiếng Việt và tiếng Anh, mỗi gói 30 đến 40 MB
+vina-tts listen ghi-am.mp3              # in ra lời
+vina-tts listen phim.mp3 -o phim.srt    # làm phụ đề, hoặc .vtt, .txt
+vina-tts listen talk.mp3 -l en          # nói rõ thứ tiếng
+vina-tts languages remove en
+```
+
+Không tải gì cho tới khi bạn thêm một thứ tiếng. Không ghi `-l` thì chương trình tự nhận ra thứ tiếng trong số đã có. Mọi việc chạy trên máy bạn, không gửi đi đâu.
+
+Trên trang web, bấm **Nhận dạng ngay trên máy** để micro dùng phần nghe này thay cho trình duyệt.
+
+### Tự nghe lại
+
+```sh
+vina-tts speak -f truyen.txt --check -o truyen.mp3
+```
+
+Mỗi câu đọc xong được nghe lại; câu nào nghe ra khác thì đọc lại, nhiều nhất 3 lần, rồi giữ lần rõ nhất. Thời gian tạo khoảng gấp đôi, và âm thanh chỉ có khi đã xong cả bài. Tên riêng lạ hoặc từ mượn có thể vẫn bị nghe nhầm dù đọc đúng.
+
+## Đọc thứ tiếng khác
+
+```sh
+vina-tts speak "The train leaves at 9:30." -l en -o train.wav
+vina-tts speak -f bonjour.txt -l fr -v M1 -o bonjour.mp3
+vina-tts languages add speech           # tải trước, nếu muốn
+vina-tts languages remove speech
+```
+
+Lần đầu dùng, chương trình tải một tệp 85 MB cho cả 30 thứ tiếng: Ả Rập, Anh, Ba Lan, Bồ Đào Nha, Bulgaria, Croatia, Đan Mạch, Đức, Estonia, Hà Lan, Hàn, Hindi, Hungary, Hy Lạp, Indonesia, Latvia, Litva, Nga, Nhật, Pháp, Phần Lan, Rumani, Séc, Slovakia, Slovenia, Tây Ban Nha, Thổ Nhĩ Kỳ, Thụy Điển, Ukraina và Ý. Chỉ đọc tiếng Việt thì không tải gì thêm.
+
+Có 10 giọng: F1 đến F5 là nữ, M1 đến M5 là nam. Số, giờ, phần trăm, đô la và euro được đọc bằng chữ của thứ tiếng đó. `--steps 4` nhanh gấp đôi, kém rõ hơn một chút. Cảm xúc, podcast, dấu nghỉ, giọng tự tạo và `--check` chỉ dành cho tiếng Việt.
+
+Mô hình này là Supertonic 3 của Supertone, nén còn 6 bit, theo giấy phép OpenRAIL-M: không dùng để giả giọng người khác hay lừa dối, và phải cho người nghe biết đó là giọng máy.
+
 ## Tự cải thiện
 
 Nghe câu nào sai, bôi đen câu đó trên trang web rồi bấm **Báo đọc sai**. Câu được lưu trên máy chạy vina-tts và được luyện trước ở lần cải thiện sau. Cách chạy: [tools/improve](../tools/improve/README.md).
@@ -148,6 +188,7 @@ Khởi động lại trợ lý rồi nói, ví dụ: "Đọc đoạn này bằng
 | `list_voices` | Danh sách giọng |
 | `dub_subtitles` | Lồng tiếng theo tệp `.srt` |
 | `clone_voice` | Học giọng từ bản ghi âm, khi chủ giọng đã đồng ý |
+| `transcribe` | Ghi lại lời trong bản ghi âm |
 | `teach_word` | Dạy cách đọc một từ |
 
 Tệp được lưu vào thư mục `vina-tts` trong thư mục người dùng; tệp đã có không bao giờ bị ghi đè. Tiếng nói được tạo trên máy bạn, còn những gì bạn viết cho trợ lý thì trợ lý đó vẫn nhận như thường.
@@ -164,9 +205,12 @@ curl http://localhost:8088/v1/audio/speech \
 
 | Đường dẫn | Việc |
 |---|---|
-| `POST /v1/audio/speech` | `input`, `voice`, `speed`, `response_format`, `stream`; thêm `seed`, `temperature`, `pause`, `loudness`, `podcast` |
+| `POST /v1/audio/speech` | `input`, `voice`, `speed`, `response_format`, `stream`; thêm `seed`, `temperature`, `pause`, `loudness`, `podcast`, `check`, `language`, `steps` |
 | `POST /v1/audio/subtitled` | Trả âm thanh kèm thời điểm từng câu |
-| `GET /v1/voices` | Danh sách giọng |
+| `POST /v1/audio/transcriptions` | Nghe ra chữ, theo API của OpenAI: `file`, `language`, `response_format` (`json`, `verbose_json`, `text`, `srt`, `vtt`) |
+| `GET /v1/languages` | Các thứ tiếng nghe được và đọc được |
+| `POST /v1/languages` | Tải thêm một thứ tiếng để nghe: `language`; hoặc phần đọc 30 thứ tiếng: `"speech": true` |
+| `GET /v1/voices` | Danh sách giọng; `?language=en` cho thứ tiếng khác |
 | `POST /v1/voices?name=Tên` | Tạo giọng từ tệp ghi âm trong thân yêu cầu |
 | `DELETE /v1/voices/{id}` | Xóa giọng của bạn |
 | `GET /v1/words` | Các từ đã dạy và cách đọc |

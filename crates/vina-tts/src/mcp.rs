@@ -14,12 +14,15 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
-use vina_tts::{audio, model, podcast, srt, voices, Denoise, Error, Library, Options, Result, Speech, Tts, Words};
+use vina_tts::{
+    audio, langs, listen, model, podcast, srt, voices, Denoise, Error, Library, Options, Result, Speech, Tts, Words,
+};
 
 const MODERN: &str = "2026-07-28";
 const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
-const INSTRUCTIONS: &str = "Reads Vietnamese text aloud on this computer, offline. Call list_voices to choose a \
+const INSTRUCTIONS: &str = "Reads text aloud on this computer, offline: Vietnamese, and 30 other languages if \
+    language is given. Call list_voices to choose a \
     voice. Numbers, dates and abbreviations are read correctly as they are, so do not spell them out. [nghỉ 1s] in \
     the text is a pause; [vui], [buồn], [giận], [ngạc nhiên] and [dịu dàng] make what follows in the line happy, sad, \
     angry, surprised or gentle. In a script, a line that starts with @Voice name: is read by that voice.";
@@ -39,7 +42,10 @@ struct Server {
     home: PathBuf,
     threads: usize,
     tts: Mutex<Option<Arc<Tts>>>,
+    /// For other languages than Vietnamese.
+    speaker: Mutex<Option<Arc<langs::Speaker>>>,
     download: Arc<Mutex<Download>>,
+    ear: listen::Ear,
     /// Requests that are being worked on and have not been cancelled.
     active: Mutex<HashSet<String>>,
 }
@@ -61,9 +67,11 @@ fn send(v: Value) {
 /// Serve until the client closes the input.
 pub fn serve(home: PathBuf, threads: usize) -> Result<()> {
     let server = Arc::new(Server {
+        ear: listen::Ear::new(&home),
         home,
         threads,
         tts: Mutex::default(),
+        speaker: Mutex::default(),
         download: Arc::new(Mutex::new(Download::None)),
         active: Mutex::default(),
     });
@@ -135,6 +143,7 @@ impl Server {
             "speak" => self.speak(args),
             "list_voices" => self.list_voices(),
             "clone_voice" => self.clone_voice(args),
+            "transcribe" => self.transcribe(args),
             "dub_subtitles" => self.dub(args),
             _ => self.teach(args),
         });
@@ -192,6 +201,22 @@ impl Server {
         }
         let o = options(a);
         let path = output(a, &voices::slug(&text.chars().take(40).collect::<String>()))?;
+        let foreign = |l: &&str| !l.to_lowercase().starts_with("vi");
+        if let Some(language) = a.get("language").and_then(Value::as_str).filter(foreign) {
+            let mut now = hold(&self.speaker);
+            if now.is_none() {
+                if !langs::is_ready(&self.home) {
+                    let mb = langs::SIZE / 1_000_000;
+                    return fail(format!(
+                        "other languages are a download of {mb} MB; ask the user to run: vina-tts languages add speech"
+                    ));
+                }
+                *now = Some(Arc::new(langs::Speaker::open(&self.home, self.threads)?));
+            }
+            let speaker = now.clone().ok_or(Error("no speaker".into()))?;
+            drop(now);
+            return save(a, &path, &speaker.speak(text, language, langs::STEPS, &o)?);
+        }
         let tts = self.start()?;
         let speech = if a.get("podcast").and_then(Value::as_bool).unwrap_or(false) {
             podcast::speak(&tts, text, &o, true)?
@@ -209,6 +234,17 @@ impl Server {
         let path = output(a, &voices::slug(&stem))?;
         let speech = srt::speak(&*self.start()?, &cues, &options(a), |_| {})?;
         save(a, &path, &speech)
+    }
+
+    fn transcribe(&self, a: &Map<String, Value>) -> Result<Value> {
+        let language = a.get("language").and_then(Value::as_str);
+        let (samples, rate) = audio::read(&resolve(need(a, "recording")?))?;
+        let heard = self.ear.hear(&samples, rate, language)?;
+        let mut answer = json!({ "text": heard.text, "language": heard.language });
+        if a.get("times").and_then(Value::as_bool).unwrap_or(false) {
+            answer["srt"] = srt::write_srt(&heard.lines()).into();
+        }
+        Ok(answer)
     }
 
     fn list_voices(&self) -> Result<Value> {
@@ -322,11 +358,15 @@ fn tools() -> Vec<Value> {
     vec![
         tool(
             "speak",
-            "Read Vietnamese aloud",
-            "Turn Vietnamese text into speech and save it as a sound file on this computer. Returns the path and length.",
+            "Read aloud",
+            "Turn text into speech and save it as a sound file on this computer. Returns the path and length.",
             json!({
                 "text": text("What to say. Lines starting with @Voice name: are read by that voice"),
                 "voice": voice, "speed": speed, "output": path, "play": play, "subtitles": subtitles,
+                "language": text(&format!(
+                    "Of the text, if it is not Vietnamese: {}. The voices are then {}",
+                    langs::LANGUAGES.join(" "), langs::VOICES.join(" "),
+                )),
                 "podcast": {
                     "type": "boolean",
                     "description": "For a script of several people: let them answer each other at a natural pace",
@@ -366,6 +406,19 @@ fn tools() -> Vec<Value> {
             }),
             json!(["name", "recording", "owner_agreed"]),
             false,
+        ),
+        tool(
+            "transcribe",
+            "Write down speech",
+            "Write down what is said in a recording, offline. A language has to be downloaded once by the user, about \
+             39 MB; the error says how.",
+            json!({
+                "recording": text("Path of the recording: wav, mp3, m4a, flac or ogg"),
+                "language": text("Code such as vi or en. Default: found out among the downloaded languages"),
+                "times": { "type": "boolean", "description": "Also return subtitles with times" },
+            }),
+            json!(["recording"]),
+            true,
         ),
         tool(
             "teach_word",

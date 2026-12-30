@@ -13,10 +13,16 @@
 
 pub mod audio;
 mod engine;
+pub mod langs;
+#[cfg(feature = "listen")]
+pub mod listen;
 pub mod model;
 pub mod moods;
+mod numbers;
 pub mod podcast;
 pub mod practice;
+#[cfg(feature = "listen")]
+mod proof;
 pub mod srt;
 mod tts;
 pub mod voices;

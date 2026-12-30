@@ -357,6 +357,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
+]
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -544,6 +555,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyasr"
+version = "0.1.0"
+
+[[package]]
 name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -578,7 +593,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vina-engine"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "memmap2",
  "serde_json",
@@ -586,7 +601,7 @@ dependencies = [
 
 [[package]]
 name = "vina-g2p"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fancy-regex",
  "miniz_oxide",
@@ -597,15 +612,17 @@ dependencies = [
 
 [[package]]
 name = "vina-tts"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "lexopt",
  "miniz_oxide",
  "regex",
  "serde_json",
+ "sha1",
  "sha2",
  "symphonia",
  "tiny_http",
+ "tinyasr",
  "unicode-normalization",
  "vina-engine",
  "vina-g2p",

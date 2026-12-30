@@ -130,6 +130,7 @@ param([switch]$NoStart, [switch]$NoModel, [switch]$Uninstall)
   $link.Save()
   Write-Host ''
   Write-Host '  vina-tts serve --open    the web page, also in the Start menu'
+  Write-Host '  vina-tts speak Hello -l en -o hello.wav    30 more languages (85 MB on first use)'
   Write-Host '  vina-tts mcp add         let Claude, Cursor and other assistants use it'
   Write-Host ''
   if ($NoModel) { return }

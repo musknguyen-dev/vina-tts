@@ -43,6 +43,7 @@ const COMFORTABLE: f32 = 1.5;
 const FEW_ROWS: usize = 24;
 const MANY_ROWS: usize = 96;
 
+#[derive(Clone)]
 pub struct ChunkJob {
     pub phonemes: String,
     pub voice: Arc<Voice>,
