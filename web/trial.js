@@ -38,11 +38,11 @@
   document.querySelector(".bar").after(sent);
   const terms = text("a", "terms", "note");
   Object.assign(terms, { href: REPO + "/releases/download/v0.3.0/LICENSE-langs-OpenRAIL-M", target: "_blank", rel: "noopener" });
-  $("tongues").after(terms);
-  const shown = () => { terms.hidden = tongue === "vi"; length(); };
-  $("tongue").addEventListener("change", shown); shown();
+  sent.after(terms);
   const length = () => { const n = [...$("text").value].length; count.textContent = `${n}/${set.most}`; count.classList.toggle("over", n > set.most); };
   $("text").addEventListener("input", length);
+  const shown = () => { const vi = tongue === "vi"; terms.hidden = vi; $(vi ? "mood" : "tongueAdd").after(count); length(); };
+  $("tongue").addEventListener("change", shown); shown();
   const like = make("div", { className: "card like" }), words1 = make("div");
   words1.append(text("b", "like"), text("p", "likeNote", "note"));
   like.append(words1, link("star", REPO, true));
