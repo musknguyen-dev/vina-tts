@@ -34,7 +34,7 @@ vina-tts speak "Hello! The train leaves at 9:30." -l en -o hello.wav
 
 Listen: [12 languages](docs/samples/thu-tieng.mp3). The model is Supertonic 3 by Supertone, rounded to 6 bits and run by the Rust code of this project.
 
-Voices you have cloned, and the 25 built-in ones, speak English, German, Spanish, Italian and Korean as well (76 MB more on first use):
+Since version 0.4.0, voices you have cloned and the 25 built-in ones speak English, German, Spanish, Italian and Korean as well (76 MB more on first use):
 
 ```sh
 vina-tts clone "My voice" recording.wav

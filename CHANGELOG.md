@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.4.0 (2027-01-01)
 
 - Cloned voices, and the built-in ones, speak English, German, Spanish, Italian and Korean:
   `vina-tts speak "Hello" -l en -v NAME`, and likewise in the API, on the page and for

@@ -34,7 +34,7 @@ vina-tts speak "Hello! The train leaves at 9:30." -l en -o hello.wav
 
 Nghe thử: [12 thứ tiếng](docs/samples/thu-tieng.mp3). Mô hình là Supertonic 3 của Supertone, nén còn 6 bit và chạy bằng mã Rust của dự án này.
 
-Giọng bạn tự tạo, và 25 giọng có sẵn, cũng nói được tiếng Anh, Đức, Tây Ban Nha, Ý và Hàn (lần đầu tải thêm 76 MB):
+Từ phiên bản 0.4.0, giọng bạn tự tạo và 25 giọng có sẵn cũng nói được tiếng Anh, Đức, Tây Ban Nha, Ý và Hàn (lần đầu tải thêm 76 MB):
 
 ```sh
 vina-tts clone "Giọng tôi" ghi-am.wav
