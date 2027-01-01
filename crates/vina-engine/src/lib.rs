@@ -8,6 +8,7 @@ pub mod enroll;
 pub mod flow;
 pub mod linear;
 pub mod math;
+pub mod mimic;
 pub mod net;
 pub mod onnx;
 pub mod pool;

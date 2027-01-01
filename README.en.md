@@ -34,6 +34,15 @@ vina-tts speak "Hello! The train leaves at 9:30." -l en -o hello.wav
 
 Listen: [12 languages](docs/samples/thu-tieng.mp3). The model is Supertonic 3 by Supertone, rounded to 6 bits and run by the Rust code of this project.
 
+Since version 0.4.0, voices you have cloned and the 25 built-in ones speak English, German, Spanish, Italian and Korean as well (76 MB more on first use):
+
+```sh
+vina-tts clone "My voice" recording.wav
+vina-tts speak "Now I speak English." -l en -v "My voice" -o english.wav
+```
+
+This uses MOSS-TTS-Nano rounded to 4 bits. It makes more mistakes than the voices F1 to M5; add `--check` to have bad sentences noticed and read again.
+
 ## Comparison
 
 | | **vina-tts-micro** | **vina-tts-langs** | vina-tts 0.1.0 | VieNeu v3 Turbo |
@@ -46,7 +55,7 @@ Listen: [12 languages](docs/samples/thu-tieng.mp3). The model is Supertonic 3 by
 | Model that speaks | **96 MB** | **85 MB** | 201 MB | not measured |
 | Feelings in the text | **5 moods for whole sentences** | none | none | 3 sounds |
 | Built-in voices | 25 | 10 | 25 | 25 |
-| Voice from a recording | yes | no | yes | yes |
+| Voice from a recording | yes | English, German, Spanish, Italian, Korean (76 MB more) | yes | yes |
 | Setup | one 21 MB program and the model | one more file of 85 MB | one 17 MB program and the model | Python, packages and the model |
 | Your text | stays on your computer | stays on your computer | stays on your computer | stays on your computer |
 | Cost | free | free | free | free |
@@ -92,6 +101,7 @@ vina-tts speak "Chào cả nhà, hôm nay là ngày 28/12/2026." -o hello.wav
 | Update only the Vietnamese model (micro) | `vina-tts pull` |
 | Download 30 languages for speaking beforehand (langs, 85 MB) | `vina-tts languages add speech` |
 | Remove them | `vina-tts languages remove speech` |
+| Download what lets your voices speak other languages (76 MB) | `vina-tts languages add voices` |
 | Add languages for listening (30 to 40 MB a pack) | `vina-tts languages add vi en` |
 | See what is on this computer | `vina-tts languages` |
 | Use it in Claude or Cursor | `vina-tts mcp add` |

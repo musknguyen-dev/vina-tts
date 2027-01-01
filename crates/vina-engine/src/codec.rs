@@ -96,6 +96,7 @@ fn stage(s: &mut Store, side: &str, shape: Shape, precision: Precision) -> Resul
                     scaled(format!("{l}.ffn.2.weight"), 2, FFN),
                 )?,
             },
+            bias: None,
         });
     }
     let output = s.linear(

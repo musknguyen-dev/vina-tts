@@ -174,13 +174,16 @@ fn route(c: &Context, r: &mut Request) -> Answer {
             "data": [{ "id": "vina-tts", "object": "model", "owned_by": "vina-tts" }],
         }))),
         (Method::Get, "/v1/voices" | "/v1/audio/voices") => {
-            if foreign(query("language").as_deref()).is_some() {
+            let all = || c.tts.library().voices().iter().map(voices::VoiceInfo::summary).collect::<Vec<Value>>();
+            if let Some(language) = foreign(query("language").as_deref()) {
                 let gender = |v: &str| if v.starts_with('F') { "female" } else { "male" };
-                let list = langs::VOICES.map(|v| json!({ "id": v, "name": v, "gender": gender(v) }));
+                let mut list = langs::VOICES.map(|v| json!({ "id": v, "name": v, "gender": gender(v) })).to_vec();
+                if langs::code(language).is_some_and(|l| langs::MIMIC_LANGUAGES.contains(&l)) {
+                    list.extend(all());
+                }
                 return Ok(reply(json!({ "voices": list })));
             }
-            let list: Vec<Value> = c.tts.library().voices().iter().map(voices::VoiceInfo::summary).collect();
-            Ok(reply(json!({ "voices": list })))
+            Ok(reply(json!({ "voices": all() })))
         }
         (Method::Post, "/v1/voices") => {
             let name = query("name").ok_or(Refusal(400, "give the voice a ?name=".into()))?;
@@ -231,7 +234,9 @@ fn route(c: &Context, r: &mut Request) -> Answer {
         (Method::Post, "/v1/languages") => {
             let v = parse(r)?;
             if v["speech"].as_bool().unwrap_or(false) {
-                add_speech(c)?;
+                add_speech(c, false)?;
+            } else if v["voices"].as_bool().unwrap_or(false) {
+                add_speech(c, true)?;
             } else {
                 add_language(c, v["language"].as_str().unwrap_or_default())?;
             }
@@ -294,6 +299,10 @@ fn languages(c: &Context) -> Value {
         "packs": list, "can_add": can_add(c),
         // The languages that can be spoken besides Vietnamese.
         "speech": { "languages": langs::LANGUAGES, "size": langs::SIZE, "ready": langs::is_ready(&c.home) },
+        // And those that the voices of the library can speak.
+        "voices": {
+            "languages": langs::MIMIC_LANGUAGES, "size": langs::MIMIC_SIZE, "ready": langs::can_mimic(&c.home),
+        },
         "downloading_speech": d.speech,
         "downloading": d.language, "percent": d.percent, "error": d.error,
     })
@@ -309,33 +318,37 @@ fn foreign(language: Option<&str>) -> Option<&str> {
     language.filter(|l| !l.is_empty() && !l.split(['-', '_']).next().is_some_and(|l| l.eq_ignore_ascii_case("vi")))
 }
 
-fn speaker(c: &Context) -> std::result::Result<Arc<langs::Speaker>, Refusal> {
+fn speaker(c: &Context, o: &Options) -> std::result::Result<Arc<langs::Speaker>, Refusal> {
+    let own = langs::own_voice(&o.voice).is_some();
+    if !(if own { langs::is_ready(&c.home) } else { langs::can_mimic(&c.home) }) {
+        let what = if own { "speech" } else { "voices" };
+        let how = format!("send {{\"{what}\": true}} to /v1/languages or run: vina-tts languages add {what}");
+        return Err(Refusal(409, format!("what this needs is not on this computer yet; {how}")));
+    }
     let mut now = c.speaker.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(s) = &*now {
         return Ok(s.clone());
-    }
-    if !langs::is_ready(&c.home) {
-        let how = "send {\"speech\": true} to /v1/languages or run: vina-tts languages add speech";
-        return Err(Refusal(409, format!("other languages are not on this computer yet; {how}")));
     }
     let s = Arc::new(langs::Speaker::open(&c.home, c.threads)?);
     *now = Some(s.clone());
     Ok(s)
 }
 
-/// Begin to download the model that speaks other languages.
-fn add_speech(c: &Context) -> std::result::Result<(), Refusal> {
+/// Begin to download the model that speaks other languages, or the one with
+/// which the voices of the library do.
+fn add_speech(c: &Context, mimic: bool) -> std::result::Result<(), Refusal> {
     if !can_add(c) {
         return Err(Refusal(403, "languages are added on the computer that runs vina-tts".into()));
     }
     let mut d = c.download.lock().unwrap_or_else(|e| e.into_inner());
-    if d.language.is_some() || langs::is_ready(&c.home) {
+    if d.language.is_some() || if mimic { langs::can_mimic(&c.home) } else { langs::is_ready(&c.home) } {
         return Ok(());
     }
     *d = Download { language: Some("speech".into()), speech: true, ..Default::default() };
     let (home, state) = (c.home.clone(), c.download.clone());
     std::thread::spawn(move || {
-        let done = langs::pull(&home, &mut |_, have, of| {
+        let pull = if mimic { langs::pull_mimic } else { langs::pull };
+        let done = pull(&home, &mut |_, have, of| {
             state.lock().unwrap_or_else(|e| e.into_inner()).percent = (have * 100 / of.max(1)).min(99);
         });
         let error = done.err().map(|e| e.to_string());
@@ -426,6 +439,7 @@ fn request(v: &Value) -> std::result::Result<(String, Options), Refusal> {
     match &v["voice"] {
         Value::String(s) => o.voice = s.clone(),
         Value::Object(m) => o.voice = m.get("id").and_then(Value::as_str).unwrap_or_default().into(),
+        _ if foreign(v["language"].as_str()).is_some() => o.voice = langs::VOICES[0].into(),
         _ => {}
     }
     o.mood = v["mood"].as_str().map(String::from);
@@ -465,7 +479,7 @@ fn say(c: &Context, text: &str, o: &Options, v: &Value) -> std::result::Result<S
         if is_podcast(v) {
             return Err(Refusal(400, "podcasts are for Vietnamese only".into()));
         }
-        return Ok(speaker(c)?.speak(text, language, steps(v), o)?);
+        return Ok(speaker(c, o)?.speak(text, language, steps(v), o)?);
     }
     if is_podcast(v) {
         return Ok(podcast::speak(&c.tts, text, o, v["reactions"].as_bool().unwrap_or(true))?);
@@ -511,7 +525,7 @@ fn speech(c: &Context, v: &Value) -> Answer {
     }
     let script = match foreign(v["language"].as_str()) {
         Some(language) => {
-            let s = speaker(c)?;
+            let s = speaker(c, &o)?;
             let r = s.prepare(&text, language, &o)?;
             Script::Other(s, r)
         }
@@ -523,7 +537,7 @@ fn speech(c: &Context, v: &Value) -> Answer {
         let _ = send.send(audio::wav_header(None, rate).to_vec());
     }
     std::thread::spawn(move || {
-        let from = if let Script::Own(..) = script { 48_000 } else { vina_engine::flow::SAMPLE_RATE };
+        let from = if let Script::Other(_, r) = &script { r.rate() } else { 48_000 };
         let mut to = Resampler::new(from, rate);
         let each = |x: &[f32]| send.send(audio::pcm16(&to.push(x))).is_ok();
         let done = match script {

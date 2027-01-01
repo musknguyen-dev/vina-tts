@@ -332,6 +332,11 @@ fn sounds(phonemes: &str) -> Vec<String> {
 /// go through the same frontend, so "5/1" and "năm tháng một" are the same.
 pub fn misheard(frontend: &Frontend, phonemes: &str, heard: &str) -> usize {
     let (a, b) = (sounds(phonemes), sounds(&frontend.phonemize(heard)));
+    changes(&a, &b)
+}
+
+/// The least number of parts to change, add or leave out to get `b` from `a`.
+pub(crate) fn changes<T: PartialEq>(a: &[T], b: &[T]) -> usize {
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, x) in a.iter().enumerate() {
         let mut corner = std::mem::replace(&mut row[0], i + 1);

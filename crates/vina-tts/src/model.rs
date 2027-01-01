@@ -181,6 +181,11 @@ pub fn open_speech(home: &Path) -> Result<SpeechNet> {
     Store::open(&home.join(SPEECH_FILE)).and_then(|mut s| assemble(&mut s)).map_err(hint)
 }
 
+/// Only what turns codes into sound.
+pub(crate) fn open_codec(home: &Path) -> Result<Decoder> {
+    Store::open(&home.join(SPEECH_FILE)).and_then(|mut s| Decoder::load(&mut s, Precision::F16)).map_err(hint)
+}
+
 pub fn open_enroller(home: &Path) -> Result<Enroller> {
     Store::open(&home.join(CLONE_FILE)).and_then(|mut s| Enroller::load(&mut s, None, false)).map_err(hint)
 }

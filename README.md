@@ -34,6 +34,15 @@ vina-tts speak "Hello! The train leaves at 9:30." -l en -o hello.wav
 
 Nghe thử: [12 thứ tiếng](docs/samples/thu-tieng.mp3). Mô hình là Supertonic 3 của Supertone, nén còn 6 bit và chạy bằng mã Rust của dự án này.
 
+Từ phiên bản 0.4.0, giọng bạn tự tạo và 25 giọng có sẵn cũng nói được tiếng Anh, Đức, Tây Ban Nha, Ý và Hàn (lần đầu tải thêm 76 MB):
+
+```sh
+vina-tts clone "Giọng tôi" ghi-am.wav
+vina-tts speak "Now I speak English." -l en -v "Giọng tôi" -o english.wav
+```
+
+Cách này dùng MOSS-TTS-Nano nén 4 bit. Nó đọc sai nhiều hơn các giọng F1 đến M5; thêm `--check` để chương trình tự nghe và đọc lại câu hỏng.
+
 ## Bảng so sánh
 
 | | **vina-tts-micro** | **vina-tts-langs** | vina-tts 0.1.0 | VieNeu v3 Turbo |
@@ -46,7 +55,7 @@ Nghe thử: [12 thứ tiếng](docs/samples/thu-tieng.mp3). Mô hình là Supert
 | Mô hình đọc | **96 MB** | **85 MB** | 201 MB | chưa đo |
 | Cảm xúc trong văn bản | **5 sắc thái cho cả câu** | chưa có | chưa có | 3 âm thanh |
 | Giọng có sẵn | 25 | 10 | 25 | 25 |
-| Tạo giọng từ bản ghi âm | có | chưa có | có | có |
+| Tạo giọng từ bản ghi âm | có | Anh, Đức, Tây Ban Nha, Ý, Hàn (thêm 76 MB) | có | có |
 | Cài đặt | một tệp 21 MB và mô hình | thêm một tệp 85 MB | một tệp 17 MB và mô hình | Python, các gói và mô hình |
 | Văn bản của bạn | ở lại trên máy | ở lại trên máy | ở lại trên máy | ở lại trên máy |
 | Chi phí | miễn phí | miễn phí | miễn phí | miễn phí |
@@ -92,6 +101,7 @@ vina-tts speak "Chào cả nhà, hôm nay là ngày 28/12/2026." -o chao.wav
 | Chỉ cập nhật mô hình tiếng Việt (micro) | `vina-tts pull` |
 | Tải trước 30 thứ tiếng để đọc (langs, 85 MB) | `vina-tts languages add speech` |
 | Bỏ phần 30 thứ tiếng | `vina-tts languages remove speech` |
+| Tải trước phần cho giọng của bạn nói ngoại ngữ (76 MB) | `vina-tts languages add voices` |
 | Thêm tiếng để nghe ra chữ (30 đến 40 MB mỗi gói) | `vina-tts languages add vi en` |
 | Xem máy đã có gì | `vina-tts languages` |
 | Dùng trong Claude, Cursor | `vina-tts mcp add` |
