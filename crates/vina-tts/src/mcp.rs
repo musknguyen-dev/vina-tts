@@ -203,14 +203,26 @@ impl Server {
         let path = output(a, &voices::slug(&text.chars().take(40).collect::<String>()))?;
         let foreign = |l: &&str| !l.to_lowercase().starts_with("vi");
         if let Some(language) = a.get("language").and_then(Value::as_str).filter(foreign) {
+            let mut o = o;
+            if a.get("voice").and_then(Value::as_str).is_none_or(|v| v.trim().is_empty()) {
+                o.voice = langs::VOICES[0].into();
+            }
+            let own = langs::own_voice(&o.voice).is_some();
+            if own && !langs::is_ready(&self.home) {
+                let mb = langs::SIZE / 1_000_000;
+                return fail(format!(
+                    "other languages are a download of {mb} MB; ask the user to run: vina-tts languages add speech"
+                ));
+            }
+            if !own && !langs::can_mimic(&self.home) {
+                let mb = langs::MIMIC_SIZE / 1_000_000;
+                return fail(format!(
+                    "for other languages in this voice, ask the user to run (a download of {mb} MB): \
+                     vina-tts languages add voices"
+                ));
+            }
             let mut now = hold(&self.speaker);
             if now.is_none() {
-                if !langs::is_ready(&self.home) {
-                    let mb = langs::SIZE / 1_000_000;
-                    return fail(format!(
-                        "other languages are a download of {mb} MB; ask the user to run: vina-tts languages add speech"
-                    ));
-                }
                 *now = Some(Arc::new(langs::Speaker::open(&self.home, self.threads)?));
             }
             let speaker = now.clone().ok_or(Error("no speaker".into()))?;
@@ -364,8 +376,8 @@ fn tools() -> Vec<Value> {
                 "text": text("What to say. Lines starting with @Voice name: are read by that voice"),
                 "voice": voice, "speed": speed, "output": path, "play": play, "subtitles": subtitles,
                 "language": text(&format!(
-                    "Of the text, if it is not Vietnamese: {}. The voices are then {}",
-                    langs::LANGUAGES.join(" "), langs::VOICES.join(" "),
+                    "Of the text, if it is not Vietnamese: {}. The voices are then {}; for {} all others as well",
+                    langs::LANGUAGES.join(" "), langs::VOICES.join(" "), langs::MIMIC_LANGUAGES.join(" "),
                 )),
                 "podcast": {
                     "type": "boolean",

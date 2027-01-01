@@ -50,6 +50,8 @@ pub struct Layer {
     pub out: Linear,
     pub norm2: Norm,
     pub ffn: Ffn,
+    /// What is added after `qkv`, `out` and the two matrices of a [`Ffn::Gelu`].
+    pub bias: Option<[Vec<f32>; 4]>,
 }
 
 pub struct Stack {
@@ -194,6 +196,12 @@ impl Stack {
         }
         let qkv = sized(&mut buffers.wide, n * width);
         layer.qkv.forward(pool, normed, qkv);
+        let shift = |x: &mut [f32], i: usize| {
+            if let Some(b) = &layer.bias {
+                x.chunks_mut(b[i].len()).for_each(|x| add_rows(x, &b[i]));
+            }
+        };
+        shift(qkv, 0);
         {
             let qkv = Shared2::new(qkv);
             // Sixteen neighbouring positions share cache lines in the store:
@@ -260,6 +268,7 @@ impl Stack {
             });
         }
         layer.out.forward(pool, mixed, add);
+        shift(add, 1);
         add_rows(x, add);
 
         // ---- feed-forward
@@ -271,11 +280,13 @@ impl Stack {
         match &layer.ffn {
             Ffn::Gelu { up, down } => {
                 up.forward(pool, normed, wide);
+                shift(wide, 2);
                 {
                     let w = Shared2::new(wide);
                     rows(pool, n, ffn_width * 4, |r| gelu(unsafe { w.slice(r * ffn_width, ffn_width) }));
                 }
                 down.forward(pool, wide, add);
+                shift(add, 3);
             }
             Ffn::Gated { gate_up, down } => {
                 gate_up.forward(pool, normed, wide);
@@ -532,6 +543,7 @@ mod tests {
                 out: linear(H, H, 20 + i),
                 norm2: Norm::Rms { w: vec![1.0; H], eps: 1e-6 },
                 ffn: Ffn::Gated { gate_up: linear(2 * 64, H, 30 + i), down: linear(H, 64, 40 + i) },
+                bias: None,
             })
             .collect();
         let stack = Stack {

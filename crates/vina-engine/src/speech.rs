@@ -117,6 +117,7 @@ impl SpeechModel {
                     format!("{l}.mlp.up_proj.weight"),
                     format!("{l}.mlp.down_proj.weight"),
                 )?,
+                bias: None,
             });
         }
         let backbone = Stack {
@@ -152,6 +153,7 @@ impl SpeechModel {
                 format!("{l}.ff_up.weight"),
                 format!("{l}.ff_down.weight"),
             )?,
+            bias: None,
         };
         let acoustic = Stack {
             layers: vec![layer],

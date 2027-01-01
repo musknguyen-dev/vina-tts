@@ -19,6 +19,7 @@ USAGE
   vina-tts speak \"Xin chao\" -o out.wav   read text aloud into a file
   vina-tts speak -f story.txt -o out.wav
   vina-tts speak \"Hello\" -l en -o a.wav another language (first use downloads 85 MB)
+  vina-tts speak \"Hello\" -l en -v NAME  the same in a voice of yours (76 MB more)
   vina-tts podcast -f talk.txt -o a.mp3  let the people of a script talk
   vina-tts srt film.srt -o dub.wav       read subtitles at their times
   vina-tts serve                         web page and OpenAI-compatible API
@@ -37,6 +38,7 @@ USAGE
   vina-tts languages add vi en           download some of them (30 to 40 MB each)
   vina-tts languages remove en
   vina-tts languages add speech          30 more languages for speaking (85 MB in all)
+  vina-tts languages add voices          your voices and the built-in ones speak en de es it ko (76 MB)
   vina-tts bench                         measure the speed of this computer
 
 SPEECH OPTIONS
@@ -46,7 +48,8 @@ SPEECH OPTIONS
   -s, --speed N          0.5 to 2.5, same pitch (default: 1)
   -l, --language CODE    of the text: vi (default), ar bg cs da de el en es et fi fr hi hr
                          hu id it ja ko lt lv nl pl pt ro ru sk sl sv tr uk; their voices
-                         are F1 to F5 (women) and M1 to M5 (men), moods are not for them
+                         are F1 to F5 (women) and M1 to M5 (men), moods are not for them;
+                         en de es it ko can be spoken by all other voices as well
       --steps N          for these languages: 4 is faster, 16 finer (default: 8)
       --srt FILE         also write subtitles (.srt or .vtt)
       --lufs N           loudness, e.g. -14 for video platforms (default: -16)
@@ -98,6 +101,7 @@ struct Args {
     no_reactions: bool,
     takes: usize,
     language: Option<String>,
+    voice: Option<String>,
     steps: Option<usize>,
 }
 
@@ -126,7 +130,10 @@ fn parse() -> std::result::Result<Option<(String, Args)>, lexopt::Error> {
             Value(v) => a.words.push(v.string()?),
             Short('f') | Long("file") => a.file = Some(p.value()?.into()),
             Short('o') | Long("output") => a.output = Some(p.value()?.into()),
-            Short('v') | Long("voice") => a.options.voice = p.value()?.string()?,
+            Short('v') | Long("voice") => {
+                a.options.voice = p.value()?.string()?;
+                a.voice = Some(a.options.voice.clone());
+            }
             Long("mood") => a.options.mood = Some(p.value()?.string()?),
             Short('s') | Long("speed") => a.options.speed = p.value()?.parse()?,
             Long("srt") => a.subtitles = Some(p.value()?.into()),
@@ -188,12 +195,18 @@ fn run(command: &str, a: Args) -> Result<()> {
             let output = a.output.clone().unwrap_or_else(|| "speech.wav".into());
             check_output(&output)?;
             if let Some(language) = a.language.as_deref().filter(|l| !is_vietnamese(l)) {
-                if langs::code(language).is_some() {
+                let voice = a.voice.as_deref().unwrap_or(langs::VOICES[0]);
+                if langs::own_voice(voice).is_some() && langs::code(language).is_some() {
                     ensure_langs(&home)?;
+                } else if langs::code(language).is_some_and(|l| langs::MIMIC_LANGUAGES.contains(&l)) {
+                    voices::Library::open(&home).get(voice)?;
+                    ensure(&home)?;
+                    ensure_mimic(&home)?;
                 }
+                let options = Options { voice: voice.into(), ..a.options.clone() };
                 let speaker = langs::Speaker::open(&home, a.threads)?;
                 let start = Instant::now();
-                let speech = speaker.speak(&text, language, a.steps.unwrap_or(langs::STEPS), &a.options)?;
+                let speech = speaker.speak(&text, language, a.steps.unwrap_or(langs::STEPS), &options)?;
                 return finish(&a, &output, &speech, start);
             }
             ensure(&home)?;
@@ -365,11 +378,20 @@ fn run(command: &str, a: Args) -> Result<()> {
                     "",
                     langs::SIZE / 1_000_000
                 );
+                let note = if langs::can_mimic(&home) { "on this computer" } else { "" };
+                let codes = langs::MIMIC_LANGUAGES.join(" ");
+                let size = langs::MIMIC_SIZE / 1_000_000;
+                println!("\nFor speaking in any of your voices (add voices):\n{codes:<22} {size:>3} MB  {note}");
                 Ok(())
             }
             Some((what, codes)) if what == "add" && codes == ["speech"] => ensure_langs(&home),
-            Some((what, codes)) if what == "remove" && codes == ["speech"] => {
-                Ok(std::fs::remove_file(home.join(langs::FILE)).or_else(|e| match e.kind() {
+            Some((what, codes)) if what == "add" && codes == ["voices"] => {
+                ensure(&home)?;
+                ensure_mimic(&home)
+            }
+            Some((what, codes)) if what == "remove" && (codes == ["speech"] || codes == ["voices"]) => {
+                let file = if codes == ["speech"] { langs::FILE } else { langs::MIMIC_FILE };
+                Ok(std::fs::remove_file(home.join(file)).or_else(|e| match e.kind() {
                     std::io::ErrorKind::NotFound => Ok(()),
                     _ => Err(e),
                 })?)
@@ -559,6 +581,17 @@ fn ensure_langs(home: &Path) -> Result<()> {
     }
     eprintln!("First use: downloading 30 more languages ({} MB) to {}", langs::SIZE / 1_000_000, home.display());
     langs::pull(home, &mut show_progress())?;
+    eprintln!("\nReady.");
+    Ok(())
+}
+
+fn ensure_mimic(home: &Path) -> Result<()> {
+    if langs::can_mimic(home) {
+        return Ok(());
+    }
+    let size = langs::MIMIC_SIZE / 1_000_000;
+    eprintln!("First use: downloading what lets any voice speak other languages ({size} MB) to {}", home.display());
+    langs::pull_mimic(home, &mut show_progress())?;
     eprintln!("\nReady.");
     Ok(())
 }

@@ -1,15 +1,24 @@
 //! Speech in 30 other languages. Vietnamese has a model of its own; this one
 //! is a separate download of 85 MB, made when another language is first asked
 //! for. It knows all of them, so there is nothing to choose.
+//!
+//! It has ten voices of its own. The voices of the library, built in or cloned
+//! from a recording, speak some of these languages with another model, a
+//! download of 76 MB more.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use unicode_normalization::UnicodeNormalization;
-use vina_engine::dsp::set_loudness;
-use vina_engine::flow::{Flow, SAMPLE_RATE};
+use vina_engine::codec::{self, Decoder};
+use vina_engine::dsp::{change_speed, edge_silence, set_loudness};
+use vina_engine::flow::{self, Flow};
 use vina_engine::linear::Precision;
+use vina_engine::mimic::{Mimic, Talk};
 use vina_engine::pool::Pool;
+use vina_engine::tone::Finish;
 
+use crate::voices::{Library, VoiceInfo};
 use crate::{err, Options, Result, Segment, Speech};
 
 pub const FILE: &str = "langs.vina";
@@ -19,6 +28,16 @@ pub const SIZE: u64 = 85_118_464;
 const SHA256: &str = "faf9fb91b234fea37101a5ddd5e867c15270f9e1b25518b44df46ea53964f6e8";
 #[cfg(feature = "cli")]
 const FROM: &str = "https://github.com/musknguyen-dev/vina-tts/releases/download/v0.3.0";
+
+/// The model with which the voices of the library speak other languages.
+pub const MIMIC_FILE: &str = "mimic.vina";
+pub const MIMIC_SIZE: u64 = 75_670_464;
+#[cfg(feature = "cli")]
+const MIMIC_SHA256: &str = "9aeb4a79bc210c8e174e5a6c53bfd374458c3e1c176a66431be4eb621bfd11a8";
+#[cfg(feature = "cli")]
+const MIMIC_FROM: &str = "https://github.com/musknguyen-dev/vina-tts/releases/download/v0.4.0";
+/// The languages it reads well.
+pub const MIMIC_LANGUAGES: [&str; 5] = ["en", "de", "es", "it", "ko"];
 
 /// The codes of the languages.
 pub const LANGUAGES: [&str; 30] = [
@@ -34,8 +53,19 @@ pub const STEPS: usize = 8;
 const PACE: f32 = 1.05;
 /// Seconds between sentences and between paragraphs.
 const PAUSE: [f32; 2] = [0.3, 0.6];
-/// Samples over which the edges of a sentence fade.
-const FADE: usize = SAMPLE_RATE / 200;
+/// Part of a second over which the edges of a sentence fade.
+const FADE: usize = 200;
+/// Seconds of silence left at the edges by [`MIMIC_FILE`], and what counts as
+/// silence, in dB.
+const EDGE: f32 = 0.05;
+const SILENCE: f32 = -45.0;
+/// The longest speech in one go, in frames.
+const MOST_FRAMES: usize = 300;
+/// Sentences that are said together.
+const TOGETHER: usize = 8;
+/// Readings of one sentence, all in all. Once in a while the network leaves
+/// words out or goes on without end.
+const READINGS: u64 = 3;
 
 /// The code as listed above for one like `en-US`, if it is one of them.
 pub fn code(language: &str) -> Option<&'static str> {
@@ -47,37 +77,111 @@ pub fn is_ready(home: &Path) -> bool {
     home.join(FILE).is_file()
 }
 
+/// Whether the voices of the library can speak other languages.
+pub fn can_mimic(home: &Path) -> bool {
+    home.join(MIMIC_FILE).is_file()
+}
+
 /// Download the model.
 #[cfg(feature = "cli")]
 pub fn pull(home: &Path, progress: &mut dyn FnMut(&str, u64, u64)) -> Result<()> {
+    get(home, FILE, SIZE, SHA256, FROM, progress)
+}
+
+/// Download the model for the voices of the library.
+#[cfg(feature = "cli")]
+pub fn pull_mimic(home: &Path, progress: &mut dyn FnMut(&str, u64, u64)) -> Result<()> {
+    get(home, MIMIC_FILE, MIMIC_SIZE, MIMIC_SHA256, MIMIC_FROM, progress)
+}
+
+#[cfg(feature = "cli")]
+fn get(
+    home: &Path,
+    file: &str,
+    size: u64,
+    sha256: &'static str,
+    from: &str,
+    progress: &mut dyn FnMut(&str, u64, u64),
+) -> Result<()> {
     use crate::model::{fetch, Known};
     std::fs::create_dir_all(home)?;
-    let from = std::env::var("VINA_LANGS_URL").unwrap_or_else(|_| FROM.into());
-    let url = format!("{}/{FILE}", from.trim_end_matches('/'));
-    fetch(&url, &home.join(FILE), SIZE, Known::Sha256(SHA256), FILE, progress)
+    let from = std::env::var("VINA_LANGS_URL").unwrap_or_else(|_| from.into());
+    let url = format!("{}/{file}", from.trim_end_matches('/'));
+    fetch(&url, &home.join(file), size, Known::Sha256(sha256), file, progress)
 }
 
 /// A text that was found fit to be read.
 pub struct Reading {
     parts: Vec<Part>,
     language: &'static str,
-    voice: String,
+    who: Who,
+}
+
+enum Who {
+    /// One of [`VOICES`].
+    Own(String),
+    /// A voice of the library.
+    Copy(VoiceInfo, Arc<Copier>),
+}
+
+impl Reading {
+    /// Samples per second of what will be heard.
+    pub fn rate(&self) -> usize {
+        match self.who {
+            Who::Own(_) => flow::SAMPLE_RATE,
+            Who::Copy(..) => codec::SAMPLE_RATE,
+        }
+    }
+
+    /// Samples of silence before a part.
+    fn pause(&self, i: usize, o: &Options) -> usize {
+        (PAUSE[self.parts[i].new as usize] * o.pause / o.speed * self.rate() as f32) as usize
+    }
+}
+
+/// What voices of the library need to speak other languages.
+struct Copier {
+    net: Mimic,
+    codec: Decoder,
 }
 
 pub struct Speaker {
     pool: Pool,
-    net: Flow,
+    home: PathBuf,
+    own: Mutex<Option<Arc<Flow>>>,
+    copier: Mutex<Option<Arc<Copier>>>,
+    #[cfg(feature = "listen")]
+    ear: crate::listen::Ear,
+}
+
+/// What is in `place`, or what `open` gives the first time.
+fn once<T>(place: &Mutex<Option<Arc<T>>>, open: impl FnOnce() -> Result<T>) -> Result<Arc<T>> {
+    let mut place = place.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(t) = &*place {
+        return Ok(t.clone());
+    }
+    let t = Arc::new(open()?);
+    *place = Some(t.clone());
+    Ok(t)
 }
 
 impl Speaker {
-    /// `threads` of 0 picks a number for this computer.
+    /// `threads` of 0 picks a number for this computer. Models are loaded when
+    /// a voice needs them.
     pub fn open(home: &Path, threads: usize) -> Result<Self> {
-        let pool = Pool::new(threads);
-        Ok(Self { net: Flow::open(&home.join(FILE), &pool, Precision::I8)?, pool })
+        Ok(Self {
+            pool: Pool::new(threads),
+            home: home.into(),
+            own: Mutex::default(),
+            copier: Mutex::default(),
+            #[cfg(feature = "listen")]
+            ear: crate::listen::Ear::new(home),
+        })
     }
 
     /// Of the options, those about voices, speed, pauses, loudness and the seed
-    /// count. Voices are those in [`VOICES`].
+    /// count. Voices are those in [`VOICES`], or for [`MIMIC_LANGUAGES`] any in
+    /// the library.
     /// The first piece is short, so that [`Speaker::stream`] is soon heard.
     pub fn prepare(&self, text: &str, language: &str, o: &Options) -> Result<Reading> {
         self.read(text, language, o, true)
@@ -91,37 +195,65 @@ impl Speaker {
             ));
         };
         o.check()?;
-        if o.check || o.mood.is_some() {
-            return err("moods and listening again are for Vietnamese only");
+        if o.mood.is_some() {
+            return err("moods are for Vietnamese only");
         }
-        let name = if o.voice == Options::default().voice { VOICES[0] } else { &o.voice };
-        let voice = name.to_uppercase();
-        if self.net.voice(&voice).is_none() {
-            return err(format!("the voice \"{name}\" speaks Vietnamese only; here it is one of {}", VOICES.join(" ")));
-        }
+        let who = match own_voice(&o.voice) {
+            Some(_) if o.check => return err("F1 to M5 read well enough; listening again is for the other voices"),
+            Some(voice) => Who::Own(voice.into()),
+            None => {
+                let voice = Library::open(&self.home).get(&o.voice)?;
+                if !MIMIC_LANGUAGES.contains(&language) {
+                    return err(format!(
+                        "{} speaks vi {}; for \"{language}\" the voices are {}",
+                        voice.name,
+                        MIMIC_LANGUAGES.join(" "),
+                        VOICES.join(" ")
+                    ));
+                }
+                Who::Copy(voice, once(&self.copier, || Copier::open(&self.home))?)
+            }
+        };
         let parts = parts(text, language, soon);
         if parts.is_empty() {
             return err("there is nothing to read");
         }
-        Ok(Reading { parts, language, voice })
+        Ok(Reading { parts, language, who })
     }
 
     /// The sound of some of the parts.
     fn say(&self, r: &Reading, which: std::ops::Range<usize>, steps: usize, o: &Options) -> Result<Vec<Vec<f32>>> {
-        let language = r.language;
-        let Some(voice) = self.net.voice(&r.voice) else { return err("this voice is gone") };
-        let one = |i: usize| {
-            let tokens = self.net.tokens(&format!("<{language}>{}</{language}>", spoken(&r.parts[i].text, language)));
-            let seconds = self.net.seconds(&self.pool, &tokens, voice) / PACE / o.speed;
-            let mut x =
-                self.net.speak(&self.pool, &tokens, voice, seconds, steps.clamp(1, 32), o.seed.wrapping_add(i as u64));
+        let mut said = match &r.who {
+            Who::Own(voice) => self.say_own(r, voice, which, steps, o)?,
+            Who::Copy(voice, copier) => self.say_copy(r, voice, copier, which, o)?,
+        };
+        let fade = r.rate() / FADE;
+        for x in &mut said {
             let n = x.len();
-            for k in 0..FADE.min(n / 2) {
-                let f = k as f32 / FADE as f32;
+            for k in 0..fade.min(n / 2) {
+                let f = k as f32 / fade as f32;
                 x[k] *= f;
                 x[n - 1 - k] *= f;
             }
-            x
+        }
+        Ok(said)
+    }
+
+    fn say_own(
+        &self,
+        r: &Reading,
+        voice: &str,
+        which: std::ops::Range<usize>,
+        steps: usize,
+        o: &Options,
+    ) -> Result<Vec<Vec<f32>>> {
+        let language = r.language;
+        let net = once(&self.own, || Flow::open(&self.home.join(FILE), &self.pool, Precision::I8))?;
+        let Some(voice) = net.voice(voice) else { return err("this voice is gone") };
+        let one = |i: usize| {
+            let tokens = net.tokens(&format!("<{language}>{}</{language}>", spoken(&r.parts[i].text, language)));
+            let seconds = net.seconds(&self.pool, &tokens, voice) / PACE / o.speed;
+            net.speak(&self.pool, &tokens, voice, seconds, steps.clamp(1, 32), o.seed.wrapping_add(i as u64))
         };
         let mut said: Vec<std::sync::OnceLock<Vec<f32>>> = Vec::new();
         said.resize_with(which.len(), Default::default);
@@ -137,15 +269,17 @@ impl Speaker {
     /// Hand out the sound piece by piece until `each` returns false. The first
     /// comes after one part of the text, later ones after more.
     pub fn stream(&self, r: &Reading, steps: usize, o: &Options, mut each: impl FnMut(&[f32]) -> bool) -> Result<()> {
-        let (mut at, mut many) = (0, 1);
+        // A short first piece of a copied voice would be over before the next is
+        // ready; two together take little longer than one.
+        let (mut at, mut many) = (0, if matches!(r.who, Who::Copy(..)) { 2 } else { 1 });
         while at < r.parts.len() {
             let end = (at + many).min(r.parts.len());
             for (i, mut x) in (at..end).zip(self.say(r, at..end, steps, o)?) {
                 if let Some(l) = o.loudness {
-                    set_loudness(&mut x, SAMPLE_RATE, l);
+                    set_loudness(&mut x, r.rate(), l);
                 }
                 if i > 0 {
-                    x.splice(..0, std::iter::repeat_n(0.0, pause(&r.parts[i], o)));
+                    x.splice(..0, std::iter::repeat_n(0.0, r.pause(i, o)));
                 }
                 if !each(&x) {
                     return Ok(());
@@ -159,21 +293,143 @@ impl Speaker {
     pub fn speak(&self, text: &str, language: &str, steps: usize, o: &Options) -> Result<Speech> {
         let r = self.read(text, language, o, false)?;
         let said = self.say(&r, 0..r.parts.len(), steps, o)?;
+        let rate = r.rate();
         let mut samples = Vec::new();
         let mut segments = Vec::new();
-        for (i, (part, x)) in r.parts.into_iter().zip(said).enumerate() {
+        for (i, x) in said.into_iter().enumerate() {
             if i > 0 {
-                samples.resize(samples.len() + pause(&part, o), 0.0);
+                samples.resize(samples.len() + r.pause(i, o), 0.0);
             }
-            let start = samples.len() as f64 / SAMPLE_RATE as f64;
+            let start = samples.len() as f64 / rate as f64;
             samples.extend(x);
-            segments.push(Segment { text: part.text, start, end: samples.len() as f64 / SAMPLE_RATE as f64 });
+            let text = r.parts[i].text.clone();
+            segments.push(Segment { text, start, end: samples.len() as f64 / rate as f64 });
         }
         if let Some(l) = o.loudness {
-            set_loudness(&mut samples, SAMPLE_RATE, l);
+            set_loudness(&mut samples, rate, l);
         }
-        Ok(Speech { samples, rate: SAMPLE_RATE, segments })
+        Ok(Speech { samples, rate, segments })
     }
+}
+
+impl Copier {
+    fn open(home: &Path) -> Result<Self> {
+        if !home.join(MIMIC_FILE).is_file() {
+            return err("voices of the library need one more model for other languages");
+        }
+        Ok(Self { net: Mimic::open(&home.join(MIMIC_FILE))?, codec: crate::model::open_codec(home)? })
+    }
+}
+
+/// One sentence in the voice of somebody, and how it went.
+struct Take {
+    sound: Vec<f32>,
+    wrong: usize,
+    heard: String,
+}
+
+impl Speaker {
+    fn say_copy(
+        &self,
+        r: &Reading,
+        voice: &VoiceInfo,
+        copier: &Copier,
+        which: std::ops::Range<usize>,
+        o: &Options,
+    ) -> Result<Vec<Vec<f32>>> {
+        let first = which.start;
+        let texts: Vec<String> = r.parts[which].iter().map(|p| spoken(&p.text, r.language).nfkc().collect()).collect();
+        let mut best: Vec<Option<Take>> = texts.iter().map(|_| None).collect();
+        let mut left: Vec<usize> = (0..texts.len()).collect();
+        for reading in 0..READINGS {
+            let mut again = Vec::new();
+            for some in left.chunks(TOGETHER) {
+                let mut talks: Vec<Talk> = some
+                    .iter()
+                    .map(|i| {
+                        let seed = o.seed.wrapping_add((first + i) as u64).wrapping_add(reading << 32);
+                        copier.net.start(&texts[*i], &voice.voice.reference, o.sampling, most_frames(&texts[*i]), seed)
+                    })
+                    .collect();
+                while talks.iter().any(|t| !t.finished()) {
+                    copier.net.step(&self.pool, &mut talks);
+                }
+                for (i, talk) in some.iter().zip(&talks) {
+                    let sound = copier.codec.decode(&self.pool, &mut copier.codec.start(), &talk.frames);
+                    let (wrong, heard) = match strange(&texts[*i], talk.frames.len(), talk.stopped) {
+                        true => (usize::MAX, String::new()),
+                        false if o.check => self.misheard(&texts[*i], r.language, &sound)?,
+                        false => (0, String::new()),
+                    };
+                    // Heard in the same way twice: it is the text that is unusual.
+                    let same = !heard.is_empty() && best[*i].as_ref().is_some_and(|b| b.heard == heard);
+                    if wrong > 0 && !same {
+                        again.push(*i);
+                    }
+                    if best[*i].as_ref().is_none_or(|b| wrong < b.wrong) {
+                        best[*i] = Some(Take { sound, wrong, heard });
+                    }
+                }
+            }
+            left = again;
+        }
+        Ok(best.into_iter().flatten().map(|t| finish(t.sound, voice, o.speed)).collect())
+    }
+
+    /// Letters that were not heard as they are written, and what was heard.
+    #[cfg(feature = "listen")]
+    fn misheard(&self, text: &str, language: &str, sound: &[f32]) -> Result<(usize, String)> {
+        let heard = self.ear.hear(sound, codec::SAMPLE_RATE, Some(language))?.text;
+        let (a, b) = (letters(text), letters(&spoken(&heard, language)));
+        let wrong = crate::listen::changes(&a, &b);
+        // The ear makes mistakes of its own.
+        Ok((if wrong * 25 <= a.len() { 0 } else { wrong }, heard))
+    }
+
+    #[cfg(not(feature = "listen"))]
+    fn misheard(&self, _: &str, _: &str, _: &[f32]) -> Result<(usize, String)> {
+        err("this program was made without listening")
+    }
+}
+
+/// Without the silence around it, in the tone and at the speed that is wanted.
+fn finish(mut x: Vec<f32>, voice: &VoiceInfo, speed: f32) -> Vec<f32> {
+    let rate = codec::SAMPLE_RATE;
+    let (a, b) = edge_silence(&x, rate, SILENCE);
+    let keep = (EDGE * rate as f32) as usize;
+    x.truncate(x.len() - b.saturating_sub(keep).min(x.len()));
+    x.drain(..a.saturating_sub(keep).min(x.len()));
+    if let Some(tone) = &voice.tone {
+        x = Finish::new(tone, rate).push(&x, true);
+    }
+    change_speed(&x, rate, speed)
+}
+
+/// What counts when a text is compared with what was heard.
+#[cfg(feature = "listen")]
+fn letters(text: &str) -> Vec<char> {
+    text.nfkc().flat_map(char::to_lowercase).filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// Letters in a text; a character of Korean says as much as three.
+fn length(text: &str) -> usize {
+    text.chars().filter(|c| c.is_alphanumeric()).map(|c| if c as u32 > 0x1100 { 3 } else { 1 }).sum()
+}
+
+/// Whether a reading is far too long or too short for its text.
+fn strange(text: &str, frames: usize, stopped: bool) -> bool {
+    let n = length(text);
+    !stopped || frames > 16 + 2 * n || frames * 2 + 4 < n
+}
+
+/// Far more than a text takes.
+fn most_frames(text: &str) -> usize {
+    (24 + length(text) * 2).min(MOST_FRAMES)
+}
+
+/// The name in [`VOICES`], if this is one of them.
+pub fn own_voice(name: &str) -> Option<&'static str> {
+    VOICES.into_iter().find(|v| v.eq_ignore_ascii_case(name.trim()))
 }
 
 /// What is read in one go.
@@ -182,11 +438,6 @@ struct Part {
     text: String,
     /// It starts a paragraph.
     new: bool,
-}
-
-/// Samples of silence before a part.
-fn pause(part: &Part, o: &Options) -> usize {
-    (PAUSE[part.new as usize] * o.pause / o.speed * SAMPLE_RATE as f32) as usize
 }
 
 /// Full stops after these do not end a sentence.
@@ -347,5 +598,28 @@ mod tests {
         assert_eq!(spoken("Größe", "de"), "Gro\u{308}ße.");
         assert_eq!(code("en-US"), Some("en"));
         assert_eq!(code("vi"), None);
+    }
+
+    #[test]
+    fn readings_that_go_wrong_are_noticed() {
+        let text = "Please close the window before it starts to rain.";
+        assert!(!strange(text, 45, true) && !strange("Hi.", 14, true));
+        assert!(strange(text, 45, false) && strange(text, 5, true) && strange(text, 120, true));
+        assert_eq!(length("창문을 닫으세요."), 21);
+        assert!(most_frames(text) > 90 && most_frames(&text.repeat(20)) == MOST_FRAMES);
+    }
+
+    #[test]
+    fn other_voices_speak_some_languages() {
+        assert_eq!(own_voice(" f1 "), Some("F1"));
+        assert_eq!(own_voice("Trúc Ly"), None);
+        assert!(MIMIC_LANGUAGES.iter().all(|l| LANGUAGES.contains(l)));
+        let s = Speaker::open(Path::new("nowhere"), 1).unwrap();
+        let ask = |voice: &str, l| {
+            s.prepare("Hello.", l, &Options { voice: voice.into(), ..Default::default() }).err().unwrap().to_string()
+        };
+        assert!(ask("Trúc Ly", "en").contains("one more model"), "{}", ask("Trúc Ly", "en"));
+        assert!(ask("Trúc Ly", "fr").contains("speaks vi en de es it ko"));
+        assert!(ask("Nobody", "en").contains("no voice called"));
     }
 }

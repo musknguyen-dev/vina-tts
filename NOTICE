@@ -50,6 +50,14 @@ file and at the address above. crates/vina-engine/src/flow.rs runs the same
 network design; crates/vina-tts/src/langs.rs cleans text by the rules of their
 example code (MIT, Copyright (c) 2025 Supertone Inc.).
 
+MOSS-TTS-Nano-100M (https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M,
+revision 06763950eac213fec40672af7aed85b025716a59), OpenMOSS Team
+Licensed under the Apache License, Version 2.0.
+mimic.vina, downloaded when a voice of the library is first asked to speak
+another language, holds its weights modified by this project: repacked and
+rounded to 4 and 8 bits (tools/mimic/prepare.py). crates/vina-engine/src/mimic.rs
+runs the same network design.
+
 Word lists in crates/vina-g2p/src/lang came with sea-g2p, which names their
 sources: google-10000-english (en/top_words.txt) and Viet74K
 (vi/vi_bigrams.txt).

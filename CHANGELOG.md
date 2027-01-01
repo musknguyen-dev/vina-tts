@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- Cloned voices, and the built-in ones, speak English, German, Spanish, Italian and Korean:
+  `vina-tts speak "Hello" -l en -v NAME`, and likewise in the API, on the page and for
+  assistants. This takes one more download of 76 MB, made when it is first needed or with
+  `vina-tts languages add voices`. The model is MOSS-TTS-Nano rounded to 4 bits, run by our
+  own Rust code. It makes more mistakes than the voices F1 to M5; `--check` listens and
+  reads bad sentences again.
+
 ## 0.3.0, "vina-tts-langs" (2026-12-30)
 
 - vina-tts-langs: 30 more languages for speaking: `vina-tts speak "Hello" -l en`, `"language"` in the API, a
