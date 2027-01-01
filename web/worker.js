@@ -46,7 +46,7 @@ async function engine(env, path, options) {
 async function visit(request, env, ctx, url) {
   const path = url.pathname, what = request.method + " " + path;
   if (what === "GET /v1/words") return json({ words: {} });
-  if (what === "GET /v1/languages") return json({ packs: [], can_add: false, speech: await spoken(env, ctx) });
+  if (what === "GET /v1/languages") return json({ packs: [], can_add: false, speech: await spoken(env, ctx), voices: (await copied(env, ctx)) || undefined });
   if (what === "GET /v1/voices") return json({ voices: await voices(env, ctx, url.searchParams.get("language")) });
   if (what !== "POST /v1/audio/speech" && what !== "POST /v1/audio/subtitled")
     return refuse(401, "password", "This needs the password.");
@@ -96,12 +96,18 @@ function weigh(input) {
 }
 
 // The built-in voices, asked for once an hour so that the engine may sleep.
-const voices = async (env, ctx, language) =>
-  (await ask(env, ctx, language && language !== "vi" ? "/v1/voices?language=en" : "/v1/voices", a => a.voices.filter(v => !v.custom))) || [];
+const voices = async (env, ctx, language) => {
+  const foreign = language && language !== "vi";
+  // Two lists are enough: languages that all voices speak, and the others.
+  const like = (await copied(env, ctx))?.languages.includes(language) ? "en" : "fr";
+  return (await ask(env, ctx, foreign ? "/v1/voices?language=" + like : "/v1/voices", a => a.voices.filter(v => !v.custom))) || [];
+};
+// The languages that the Vietnamese voices speak.
+const copied = (env, ctx) => ask(env, ctx, "/v1/languages", a => (a.voices?.ready ? a.voices : null), "#voices");
 // The languages besides Vietnamese, if the engine has the model for them.
 const spoken = (env, ctx) => ask(env, ctx, "/v1/languages", a => (a.speech?.ready ? a.speech : null));
-async function ask(env, ctx, path, pick) {
-  const cache = caches.default, key = env.ENGINE + "/trial/0.3.0" + path, kept = await cache.match(key);
+async function ask(env, ctx, path, pick, part = "") {
+  const cache = caches.default, key = env.ENGINE + "/trial/0.4.0" + path + part.replace("#", "/"), kept = await cache.match(key);
   if (kept) return kept.json();
   const answer = await engine(env, path, { headers: { Authorization: "Bearer " + env.ENGINE_KEY } });
   if (!answer.ok) return null;
